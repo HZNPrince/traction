@@ -1,9 +1,10 @@
 import "server-only";
 
-import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
-
 import type { EvidenceItem, Product, ProductDna } from "./product-dna";
+import {
+  assertPublicWebsiteUrl,
+  normalizeWebsiteUrl,
+} from "@/server/security/url-safety";
 
 const MAX_PAGES = 4;
 const MAX_BYTES = 1_500_000;
@@ -95,74 +96,6 @@ function evidence(pages: Page[], pattern: RegExp, limit: number): EvidenceItem[]
   );
 }
 
-function ipv4Blocked(address: string) {
-  const parts = address.split(".").map(Number);
-  const [a, b] = parts;
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    a >= 224 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 0) ||
-    (a === 192 && b === 168) ||
-    (a === 198 && (b === 18 || b === 19))
-  );
-}
-
-function addressBlocked(address: string) {
-  const normalized = address.toLowerCase().split("%")[0];
-  if (isIP(normalized) === 4) return ipv4Blocked(normalized);
-  if (isIP(normalized) !== 6) return true;
-  if (normalized.startsWith("::ffff:")) {
-    return ipv4Blocked(normalized.replace("::ffff:", ""));
-  }
-  return (
-    normalized === "::" ||
-    normalized === "::1" ||
-    normalized.startsWith("fc") ||
-    normalized.startsWith("fd") ||
-    /^fe[89ab]/.test(normalized) ||
-    normalized.startsWith("2001:db8")
-  );
-}
-
-async function validatePublicUrl(candidate: URL) {
-  if (!['http:', 'https:'].includes(candidate.protocol)) {
-    throw new Error("Use an http or https website URL.");
-  }
-  if (candidate.username || candidate.password) {
-    throw new Error("URLs containing credentials are not supported.");
-  }
-  if (candidate.port && !["80", "443"].includes(candidate.port)) {
-    throw new Error("Only standard website ports are supported.");
-  }
-  const hostname = candidate.hostname.toLowerCase().replace(/\.$/, "");
-  if (
-    hostname === "localhost" ||
-    hostname.endsWith(".localhost") ||
-    hostname.endsWith(".local") ||
-    hostname.endsWith(".internal")
-  ) {
-    throw new Error("Private network addresses cannot be analyzed.");
-  }
-
-  const addresses = await lookup(hostname, { all: true, verbatim: true });
-  if (!addresses.length || addresses.some(({ address }) => addressBlocked(address))) {
-    throw new Error("This host resolves to a private or reserved network.");
-  }
-}
-
-function normalizeInput(raw: string) {
-  const trimmed = raw.trim();
-  if (!trimmed) throw new Error("Enter a website URL to analyze.");
-  const candidate = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
-  candidate.hash = "";
-  return candidate;
-}
-
 async function readBody(response: Response) {
   const reader = response.body?.getReader();
   if (!reader) return "";
@@ -190,7 +123,7 @@ async function readBody(response: Response) {
 async function fetchHtml(initialUrl: URL) {
   let current = initialUrl;
   for (let redirects = 0; redirects <= 2; redirects += 1) {
-    await validatePublicUrl(current);
+    await assertPublicWebsiteUrl(current);
     const response = await fetch(current, {
       redirect: "manual",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -377,7 +310,7 @@ function inferOpportunities(input: {
 }
 
 export async function analyzeWebsite(rawUrl: string): Promise<ProductDna> {
-  const initial = normalizeInput(rawUrl);
+  const initial = normalizeWebsiteUrl(rawUrl);
   const rootResponse = await fetchHtml(initial);
   const root = pageFromHtml(rootResponse.finalUrl, rootResponse.html);
   const childPages = await Promise.allSettled(

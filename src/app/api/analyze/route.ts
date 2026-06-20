@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { analyzeWebsite } from "@/lib/ingestion";
 import type { AnalysisResponse } from "@/lib/product-dna";
+import { canonicalizeProductDna } from "@/server/domain/product-dna";
 
 export const runtime = "nodejs";
 
@@ -15,7 +16,11 @@ export async function POST(request: Request) {
       );
     }
     const dna = await analyzeWebsite(body.url);
-    return NextResponse.json<AnalysisResponse>({ ok: true, dna });
+    const record = canonicalizeProductDna(
+      dna,
+      request.headers.get("x-traction-owner") || "local-user",
+    );
+    return NextResponse.json<AnalysisResponse>({ ok: true, dna, record });
   } catch (error) {
     const message = error instanceof Error ? error.message : "The website could not be analyzed.";
     const safeMessage = /fetch failed|abort|timed out/i.test(message)

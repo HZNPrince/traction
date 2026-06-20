@@ -43,5 +43,9 @@ export type ProductDna = {
 };
 
 export type AnalysisResponse =
-  | { ok: true; dna: ProductDna }
+  | {
+      ok: true;
+      dna: ProductDna;
+      record: import("@/server/domain/product-dna").ProductDnaRecord;
+    }
   | { ok: false; error: string };

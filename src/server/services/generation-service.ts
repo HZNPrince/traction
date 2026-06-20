@@ -1,0 +1,295 @@
+import { createHash, randomUUID } from "node:crypto";
+
+import {
+  activityEventSchema,
+  assertCreativeTransition,
+  generatedCreativeSchema,
+  generationJobSchema,
+  type ActivityEvent,
+  type GeneratedCreative,
+} from "@/server/domain/generation";
+import {
+  productDnaRecordSchema,
+  type ProductDnaRecord,
+} from "@/server/domain/product-dna";
+import {
+  createImageGenerationProvider,
+  type ImageGenerationProvider,
+} from "@/server/providers/image-generation";
+import {
+  generationStore,
+  type GenerationStore,
+} from "@/server/repositories/generation-store";
+
+function now() {
+  return new Date().toISOString();
+}
+
+function numericSeed(value: string) {
+  return Number.parseInt(
+    createHash("sha256").update(value).digest("hex").slice(0, 8),
+    16,
+  );
+}
+
+function event(
+  ownerId: string,
+  entityId: string,
+  type: ActivityEvent["type"],
+  detail: string,
+) {
+  return activityEventSchema.parse({
+    id: `evt_${randomUUID()}`,
+    ownerId,
+    entityId,
+    type,
+    detail,
+    createdAt: now(),
+  });
+}
+
+function angleInputs(dna: ProductDnaRecord, count: number) {
+  const fallback = [
+    {
+      id: "outcome",
+      title: `${dna.identity.name}, in one outcome`,
+      description: dna.benefits[0]?.value ?? dna.identity.description,
+      evidence: dna.benefits[0]?.value ?? dna.identity.description,
+    },
+    {
+      id: "mechanism",
+      title: "Show the mechanism",
+      description: dna.features[0]?.value ?? "Explain how the product works.",
+      evidence: dna.features[0]?.value ?? dna.identity.description,
+    },
+    {
+      id: "audience",
+      title: "Call in the right user",
+      description: dna.audiences[0]?.value ?? "Make the intended audience explicit.",
+      evidence: dna.audiences[0]?.value ?? dna.identity.description,
+    },
+  ];
+  const source = dna.campaignAngles.length ? dna.campaignAngles : fallback;
+  return Array.from({ length: count }, (_, index) => source[index % source.length]);
+}
+
+export class GenerationService {
+  constructor(
+    private readonly provider: ImageGenerationProvider =
+      createImageGenerationProvider(),
+    private readonly store: GenerationStore = generationStore,
+  ) {}
+
+  async createJob(input: {
+    ownerId: string;
+    productDna: ProductDnaRecord;
+    count?: number;
+  }) {
+    const dna = productDnaRecordSchema.parse(input.productDna);
+    const count = Math.max(3, Math.min(6, input.count ?? 4));
+    const createdAt = now();
+    const jobId = `job_${randomUUID()}`;
+    const angles = angleInputs(dna, count);
+    const sourceAssets = dna.visualAssets.slice(0, 4).map((asset) => asset.url);
+    const prompts = angles.map((angle) =>
+      [
+        `Create a premium 16:9 product campaign image for ${dna.identity.name}.`,
+        `Campaign angle: ${angle.title}.`,
+        `Evidence-backed message: ${angle.evidence}.`,
+        "Minimal AI/tech art direction, strong typographic hierarchy, neutral carbon background, decisive lime accent.",
+        "Do not add unsupported numbers, testimonials, logos, or claims.",
+      ].join(" "),
+    );
+    let job = generationJobSchema.parse({
+      id: jobId,
+      ownerId: input.ownerId,
+      productDnaId: dna.id,
+      productDnaRevision: dna.revision,
+      status: "QUEUED",
+      requestedCount: count,
+      provider: this.provider.name,
+      providerMode: this.provider.mode,
+      model: this.provider.model,
+      prompts,
+      sourceAssets,
+      creativeIds: [],
+      createdAt,
+    });
+    this.store.saveJob(job);
+    this.store.addActivity(
+      event(input.ownerId, jobId, "JOB_CREATED", `Queued ${count} campaign candidates.`),
+    );
+
+    job = generationJobSchema.parse({
+      ...job,
+      status: "RUNNING",
+      startedAt: now(),
+    });
+    this.store.saveJob(job);
+    const failures: string[] = [];
+
+    for (let index = 0; index < angles.length; index += 1) {
+      const angle = angles[index];
+      const seed = numericSeed(`${dna.id}:${dna.revision}:${angle.id}:${index}`);
+      try {
+        const headline = angle.title.slice(0, 120);
+        const subhead = angle.description.slice(0, 220);
+        const cta = dna.callsToAction[0]?.value.slice(0, 48) || "See how it works";
+        const output = await this.provider.generate({
+          prompt: prompts[index],
+          seed,
+          width: 1200,
+          height: 675,
+          sourceAssets,
+          headline,
+          subhead,
+          cta,
+          colors: [
+            dna.identity.colors[0] ?? "#C7E85B",
+            dna.identity.colors[1] ?? "#10110D",
+          ],
+        });
+        const creative = generatedCreativeSchema.parse({
+          id: `creative_${randomUUID()}`,
+          jobId,
+          ownerId: input.ownerId,
+          angleId: angle.id,
+          angleTitle: angle.title,
+          generationPrompt: prompts[index],
+          provider: output.provider,
+          providerMode: output.providerMode,
+          model: output.model,
+          seed: output.seed,
+          options: output.options,
+          inputAssets: sourceAssets,
+          imageDataUrl: output.imageDataUrl,
+          mediaType: output.mediaType,
+          width: output.width,
+          height: output.height,
+          layers: {
+            headline,
+            subhead,
+            cta,
+            productImageUrl: sourceAssets[0],
+            palette: [
+              dna.identity.colors[0] ?? "#C7E85B",
+              dna.identity.colors[1] ?? "#10110D",
+              "#F3F5EC",
+            ],
+            layout: ["launch", "signal", "split", "proof"][index % 4],
+          },
+          xCopy: `${headline}\n\n${angle.evidence}\n\n${cta}`,
+          contentHash: createHash("sha256")
+            .update(`${output.imageDataUrl}:${headline}:${angle.evidence}`)
+            .digest("hex"),
+          status: "GENERATED",
+          createdAt: now(),
+          updatedAt: now(),
+        });
+        this.store.saveCreative(creative);
+        job.creativeIds.push(creative.id);
+        this.store.addActivity(
+          event(input.ownerId, creative.id, "CREATIVE_GENERATED", angle.title),
+        );
+      } catch (error) {
+        failures.push(error instanceof Error ? error.message : "Generation failed.");
+      }
+    }
+
+    job = generationJobSchema.parse({
+      ...job,
+      status: job.creativeIds.length === count
+        ? "SUCCEEDED"
+        : job.creativeIds.length
+          ? "PARTIALLY_SUCCEEDED"
+          : "FAILED",
+      error: failures.length ? failures.join(" ") : undefined,
+      completedAt: now(),
+    });
+    this.store.saveJob(job);
+    this.store.addActivity(
+      event(
+        input.ownerId,
+        jobId,
+        "JOB_COMPLETED",
+        `${job.creativeIds.length}/${count} candidates generated.`,
+      ),
+    );
+    return this.getJob(jobId, input.ownerId);
+  }
+
+  getJob(id: string, ownerId: string) {
+    const job = this.store.getJob(id, ownerId);
+    if (!job) throw new Error("Generation job not found.");
+    return {
+      job,
+      creatives: this.store.getCreatives(job.creativeIds, ownerId),
+    };
+  }
+
+  approve(id: string, ownerId: string) {
+    return this.transition(id, ownerId, "APPROVED", "CREATIVE_APPROVED");
+  }
+
+  reject(id: string, ownerId: string, reason?: string) {
+    return this.transition(
+      id,
+      ownerId,
+      "REJECTED",
+      "CREATIVE_REJECTED",
+      { rejectionReason: reason },
+    );
+  }
+
+  saveDraft(
+    id: string,
+    ownerId: string,
+    patch: Pick<GeneratedCreative, "xCopy" | "layers">,
+  ) {
+    const creative = this.requireCreative(id, ownerId);
+    assertCreativeTransition(creative.status, "DRAFT");
+    const updated = generatedCreativeSchema.parse({
+      ...creative,
+      ...patch,
+      status: "DRAFT",
+      updatedAt: now(),
+    });
+    this.store.saveCreative(updated);
+    this.store.addActivity(
+      event(ownerId, id, "DRAFT_SAVED", updated.angleTitle),
+    );
+    return updated;
+  }
+
+  activity(ownerId: string) {
+    return this.store.getActivity(ownerId);
+  }
+
+  private requireCreative(id: string, ownerId: string) {
+    const creative = this.store.getCreative(id, ownerId);
+    if (!creative) throw new Error("Creative not found.");
+    return creative;
+  }
+
+  private transition(
+    id: string,
+    ownerId: string,
+    status: "APPROVED" | "REJECTED",
+    type: "CREATIVE_APPROVED" | "CREATIVE_REJECTED",
+    patch: Partial<GeneratedCreative> = {},
+  ) {
+    const creative = this.requireCreative(id, ownerId);
+    assertCreativeTransition(creative.status, status);
+    const updated = generatedCreativeSchema.parse({
+      ...creative,
+      ...patch,
+      status,
+      updatedAt: now(),
+    });
+    this.store.saveCreative(updated);
+    this.store.addActivity(event(ownerId, id, type, updated.angleTitle));
+    return updated;
+  }
+}
+
+export const generationService = new GenerationService();

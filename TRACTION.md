@@ -4,8 +4,8 @@
 
 - **Status:** Living source of truth for product, architecture, UX, security boundaries, and delivery scope.
 - **Last updated:** 2026-06-20.
-- **Repository state described:** branch `codex/content-variants`, based on documentation commit `be4881c`.
-- **Current milestone:** Blitz Mode scope reset. Preserve the URL/Product DNA foundation, then build typed visual-generation jobs and the approve/reject creative stack before publishing, wallet, and contracts.
+- **Repository state described:** branch `codex/product-dna-backend`, after the Blitz Mode documentation reset `f6cdd6e`.
+- **Current milestone:** typed Product DNA and visual-generation backend implemented; next build the approve/reject Blitz stack and inline composer before publishing, wallet, and contracts.
 - **Related local documentation:** [brand.md](./brand.md), [README.md](./README.md).
 
 This document distinguishes **current implementation** from **planned architecture**. A statement under a “Planned” heading is not a claim that the code exists.
@@ -117,12 +117,12 @@ Product DNA is a typed, source-aware commercial model. It is broader than brand 
 
 ### Current implementation
 
-Types are defined in [src/lib/product-dna.ts](./src/lib/product-dna.ts). The extractor currently returns identity, products, pricing, features, benefits, audiences, pain points, differentiators, images, testimonials, offers, claims, existing content, CTAs, opportunities, source pages, and extraction time.
+The extractor’s compatibility types remain in [src/lib/product-dna.ts](./src/lib/product-dna.ts). The canonical Zod schema and normalization boundary are implemented in [src/server/domain/product-dna.ts](./src/server/domain/product-dna.ts). `POST /api/analyze` returns both the existing UI shape and a canonical `ProductDnaRecord` with owner, revision, per-field provenance, extraction method, confidence, source URL, and observation time.
 
 Current limitations:
 
-- Confidence, observation/inference labels, and per-item source URLs are not yet modeled consistently; most evidence uses a source-page label.
-- Voice, explicit allowed claims, competitor entities, detailed SKU relationships, image licensing status, and content dates are planned.
+- Canonical confidence, observation/inference labels, and source URLs are modeled, but the legacy heuristic extractor still provides page-level rather than exact DOM-span provenance.
+- Voice and allowed/unsupported claim groups are normalized. Competitor entities, detailed SKU relationships, image licensing status, and content dates remain planned.
 - Extraction is heuristic and deterministic. Model-assisted synthesis and user corrections are planned after evidence storage exists.
 - Product DNA is currently held in client state after analysis; it is not persisted.
 
@@ -229,18 +229,19 @@ The full brand source is [brand.md](./brand.md) and the applied tokens are in [s
 
 ### Typography
 
-**Decision:** Geist Sans for interface/editorial text and Geist Mono for state, metrics, addresses, hashes, and technical metadata. Both are configured through `next/font` in [src/app/layout.tsx](./src/app/layout.tsx). Revisit only if a later brand review identifies a specific accessibility or differentiation problem.
+**Decision:** Geist Sans for interface/editorial text and Geist Mono for state, metrics, addresses, hashes, and technical metadata. The CSS stacks prefer locally installed Geist and use system fallbacks; this avoids a network dependency during builds. Revisit only if a later brand review identifies a specific accessibility or differentiation problem.
 
 ## 7. Architecture and data flow
 
 ### Current implementation
 
 - Next.js App Router, React, TypeScript, Tailwind CSS v4.
-- `POST /api/analyze` performs bounded server-side ingestion.
+- `POST /api/analyze` performs bounded server-side ingestion and returns both the legacy UI response and canonical source-aware Product DNA.
 - A client workspace manages input, progress, Product DNA rendering, opportunity selection, and campaign-brief preparation.
-- `POST /api/generate` validates a typed campaign brief with Zod and returns three deterministic X variants with lineage, hashes, and claim warnings.
-- The pre-reset text-variant editor is preserved as work in progress but does not yet implement the canonical visual Blitz stack.
-- No database, background workflow engine, image-generation provider, social connector, wallet integration, or contract package exists yet.
+- Typed `GenerationJob`, `GeneratedCreative`, activity, and creative-transition schemas exist under [src/server/domain](./src/server/domain).
+- A generation service derives three to six visual angles and prompts directly from Product DNA, records full generation metadata, and exposes job, decision, draft, and activity endpoints.
+- The live image adapter calls Cloudflare Workers AI FLUX.1-schnell when credentials exist. The deterministic local adapter emits visibly labeled Carbon Lime SVG creatives when they do not.
+- Storage is an explicit in-memory development repository. No durable database, background workflow engine, social connector, wallet integration, or contract package exists yet.
 
 ### Planned architecture
 
@@ -322,8 +323,9 @@ Current implementation is in [src/lib/ingestion.ts](./src/lib/ingestion.ts).
 
 ```ts
 interface ImageGenerationProvider {
-  readonly id: string;
+  readonly name: string;
   readonly mode: "live" | "local";
+  readonly model: string;
   generate(input: ImageGenerationInput): Promise<ImageGenerationOutput>;
 }
 ```
@@ -378,7 +380,7 @@ type ContentVariant = {
 
 ### Current implementation
 
-The creation rail in [src/components/traction-workspace.tsx](./src/components/traction-workspace.tsx) selects an evidence-backed opportunity and submits an editable brief to [src/app/api/generate/route.ts](./src/app/api/generate/route.ts). [src/lib/content-variants.ts](./src/lib/content-variants.ts) currently creates three deterministic, source-bound X variants; [src/lib/social-validation.ts](./src/lib/social-validation.ts) applies weighted-length and claim checks. The editor supports variant selection, inline editing, X preview, lineage visibility, and a local “ready for approval” state. Model-backed generation, persistence, server-side edited-content rehashing, approval storage, and publishing are not implemented.
+[src/server/services/generation-service.ts](./src/server/services/generation-service.ts) derives three to six evidence-bound visual prompts without a user prompt and records generation inputs, provider/model/mode, seed/options, source assets, media metadata, layers, X copy, hashes, ownership, timestamps, and decision state. [src/server/providers/image-generation.ts](./src/server/providers/image-generation.ts) implements the Cloudflare Workers AI and deterministic local adapters. The current UI has not yet been connected to this service. Storage remains process-local and publishing is not implemented.
 
 ## 10. Social connectors
 
@@ -586,10 +588,9 @@ EIP-7702 is optional and not required for the first slice or hackathon MVP. Cons
 
 Current endpoint:
 
-- `POST /api/analyze` — synchronous bounded analysis; temporary MVP interface.
-- `POST /api/generate` — Zod-validated deterministic X-variant generation; temporary pre-model interface.
+- `POST /api/analyze` — synchronous bounded analysis returning legacy and canonical Product DNA.
 
-Required Blitz backend endpoints:
+Implemented Blitz backend endpoints:
 
 - `POST /api/generation/jobs` — derive visual angles/prompts from Product DNA and create a generation job.
 - `GET /api/generation/jobs/:id` — job status, provider mode, progress, outputs, and errors.
@@ -597,6 +598,8 @@ Required Blitz backend endpoints:
 - `POST /api/creatives/:id/reject` — record optional compact reason and advance decision state.
 - `PATCH /api/creatives/:id/draft` — save X copy and editable visual layers as a draft.
 - `GET /api/activity` — chronological generation/decision/publish/measure/settle activity.
+
+These endpoints currently use an `x-traction-owner` development ownership header with a `local-user` fallback. Replace this with authenticated workspace identity before multi-user deployment. Mutations are Zod-validated and state-checked, but storage and activity are process-local.
 
 Planned endpoints:
 
@@ -657,6 +660,7 @@ MODEL_MAX_DAILY_SPEND
 CF_ACCOUNT_ID
 CLOUDFLARE_AI_API_TOKEN
 CLOUDFLARE_AI_MODEL
+IMAGE_GENERATION_PROVIDER
 WORKFLOW_API_KEY
 WORKFLOW_SIGNING_SECRET
 X_CLIENT_ID
@@ -679,6 +683,7 @@ AGENT_TREASURY_ADDRESS
 MOCK_STABLECOIN_ADDRESS
 NEXT_PUBLIC_MONAD_RPC_URL
 NEXT_PUBLIC_MONAD_CHAIN_ID
+NEXT_PUBLIC_MONAD_EXPLORER_URL
 NEXT_PUBLIC_CAMPAIGN_FACTORY_ADDRESS
 NEXT_PUBLIC_CONVERSION_REGISTRY_ADDRESS
 NEXT_PUBLIC_PRIVY_APP_ID
@@ -824,19 +829,26 @@ Before demo day, implement and rehearse fallbacks; these are not currently in th
 ├── package.json                      # Next.js application scripts and dependencies
 ├── next.config.ts                    # Next/Turbopack configuration
 ├── src/app/
-│   ├── api/analyze/route.ts          # Current synchronous website-analysis API
-│   ├── api/generate/route.ts         # Validated deterministic variant generation
+│   ├── api/
+│   │   ├── analyze/route.ts          # Bounded analysis plus canonical Product DNA
+│   │   ├── generation/jobs/          # Create/read generation jobs
+│   │   ├── creatives/[id]/           # Approve, reject, and save draft
+│   │   └── activity/route.ts         # Chronological agent activity
 │   ├── globals.css                   # Applied semantic brand tokens
 │   ├── globals.css.bak               # Pre-brand scaffold theme backup
-│   ├── layout.tsx                    # Metadata and Geist font setup
+│   ├── layout.tsx                    # Metadata and offline-safe font setup
 │   └── page.tsx                      # Traction workspace entry point
 ├── src/components/
 │   └── traction-workspace.tsx        # URL, progress, DNA, opportunities UI
-└── src/lib/
-    ├── ingestion.ts                  # Bounded SSRF-aware extractor
-    ├── product-dna.ts                # Current Product DNA types
-    ├── content-variants.ts            # Brief/variant schemas and deterministic generator
-    └── social-validation.ts           # X weighted length and edited-claim checks
+├── src/lib/
+│   ├── ingestion.ts                  # Bounded SSRF-aware extractor
+│   └── product-dna.ts                # Legacy UI compatibility types
+└── src/server/
+    ├── domain/                       # Product DNA, job, creative, activity schemas
+    ├── providers/                    # Cloudflare and deterministic image adapters
+    ├── repositories/                 # Temporary in-memory generation store
+    ├── security/                     # Testable public-URL safety boundary
+    └── services/                     # Visual campaign orchestration and transitions
 ```
 
 ### Setup commands
@@ -845,20 +857,22 @@ Before demo day, implement and rehearse fallbacks; these are not currently in th
 pnpm install --frozen-lockfile
 pnpm dev
 pnpm lint
+pnpm typecheck
+pnpm test
 pnpm build
 ```
 
-The local application runs at `http://127.0.0.1:3000` or the URL printed by Next.js. `next/font` may require network access during a clean build unless font artifacts are already cached.
+The local application runs at `http://127.0.0.1:3000` or the URL printed by Next.js. Builds do not fetch fonts from the network.
 
 ### Current branch, commits, and milestone
 
-- Current branch: `codex/content-variants`.
+- Current branch: `codex/product-dna-backend`.
 - Baseline scaffold: `4dadc55 chore(traction): scaffold Next.js application`.
 - Brand system: `6ea123b feat(brand): apply Carbon Lime system`.
 - Product DNA slice: `9c4406f feat(product-dna): add bounded website analysis flow`.
 - Canonical documentation: `be4881c docs: add canonical Traction project overview`.
-- Content variants: implemented on `codex/content-variants`; see the branch tip for the current commit.
-- Current milestone: URL → progressive analysis → Product DNA → opportunity → three editable X variants → deterministic checks → exact preview.
+- Blitz Mode scope reset: `f6cdd6e docs: reset MVP scope around Blitz Mode`.
+- Current milestone: URL → canonical Product DNA → typed visual generation jobs → next: one-at-a-time Blitz review and composer.
 
 ### Completed work
 
@@ -869,31 +883,31 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Deterministic extraction of core commercial Product DNA fields.
 - Progressive analysis screen with discovery counts, error recovery, and source-aware evidence.
 - Product DNA review and editable, evidence-backed opportunity preparation.
-- Zod schemas for campaign-generation input and three X content variants.
-- Deterministic, evidence-bound outcome/problem/audience variant templates with SHA-256 source hashes.
-- Inline variant editing, X weighted character checks, claim warnings, exact preview, lineage, and local approval-readiness state.
-- ESLint, TypeScript production build, public-site extraction, localhost rejection, and desktop/mobile browser verification.
-- The content-variant production build passes. A post-cache-clear live browser rerun remains pending because the environment rejected the server-start approval after its usage limit was reached.
+- Canonical Zod Product DNA with ownership, revision, provenance, extraction method, confidence, and allowed/unsupported claim groups.
+- Typed generation jobs, generated creatives, activity events, and guarded creative transitions.
+- Cloudflare Workers AI FLUX.1-schnell adapter plus deterministic visibly labeled local adapter.
+- Generation, job status, approve, reject, save-draft, and activity endpoints.
+- Unit coverage for URL safety, schema validation, transitions, deterministic output, credential fallback, and Cloudflare response handling.
+- ESLint, TypeScript, and 23 backend tests pass. Production build is configured to avoid network font fetches.
 
 ### Immediate next steps
 
-1. Move Product DNA, campaign brief, content variants, and the agent state into persistence-ready records and revisions.
-2. Recompute edited-content hashes server-side and add a stored approval boundary for the exact payload.
-3. Decide the MVP social connector based on credentials and implement OAuth only at the publish boundary.
-4. Introduce durable campaign/approval/publication entities and idempotency before real publishing.
-5. Scaffold Foundry contracts and tests for CampaignFactory, PerformanceEscrow, ConversionRegistry, AgentTreasury, and mock stablecoin.
-6. Add tracked links and a minimal Monad testnet conversion page.
-7. Replace the deterministic generator with a provider-neutral structured model gateway while retaining it as a test/fallback path.
+1. Build the stable, full-size, one-at-a-time Blitz decision stack against the generation APIs.
+2. Add the inline composer for X copy and editable headline, subhead, CTA, product image, palette, and layout.
+3. Replace process-local storage and development owner headers with authenticated durable persistence before multi-user deployment.
+4. Recompute edited-content hashes server-side and add a stored approval boundary for the exact publish payload.
+5. Scaffold Foundry contracts and tests for the MVP escrow, oracle/registry, treasury, and mock stablecoin.
+6. Add the Privy wallet boundary and X OAuth/publishing only after the local content loop works.
+7. Add tracked links and a minimal Monad testnet conversion page.
 8. Replace the scaffold README with concise project setup that points to this file.
 
 ### Known risks and open decisions
 
 - DNS rebinding is not fully closed until outbound connections are IP-pinned or routed through a controlled egress layer.
 - Heuristic extraction is noisy on navigation-heavy pages; evidence spans, confidence, user corrections, and model-assisted synthesis are needed.
-- Product DNA and agent state are not persisted.
-- Edited variant hashes and approval readiness are currently client-local and must not be treated as publish authorization.
-- The preserved text-variant slice predates Blitz Mode and must be adapted rather than treated as the final candidate-review UX.
-- Model provider and durable workflow engine are undecided.
+- Product DNA and agent state use process-local storage and are not durable.
+- Exact edited-artifact approval and publish authorization are not implemented.
+- The image provider boundary is decided for MVP; the durable workflow engine remains undecided.
 - MVP connector depends on timely credentials; decide X versus Farcaster/Neynar versus Bluesky early.
 - Web2 metric access and semantics vary by platform and may change.
 - Unique wallets do not eliminate Sybil behavior.
