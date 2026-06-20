@@ -20,11 +20,10 @@ contract DeployMonadTestnet is Script {
             AgentTreasury treasury
         )
     {
-        uint256 deployerKey = vm.envUint("DEPLOYER_PRIVATE_KEY");
-        address deployer = vm.addr(deployerKey);
+        address deployer = vm.envAddress("DEPLOYER_ADDRESS");
         address reporter = vm.envAddress("PERFORMANCE_REPORTER_ADDRESS");
 
-        vm.startBroadcast(deployerKey);
+        vm.startBroadcast();
         token = new MockUSDC();
         oracle = new PerformanceOracle(deployer);
         oracle.setReporter(reporter, true);

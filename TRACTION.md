@@ -4,7 +4,7 @@
 
 - **Status:** Living source of truth for product, architecture, UX, security boundaries, and delivery scope.
 - **Last updated:** 2026-06-20.
-- **Repository state described:** branch `codex/operator-runbook`, based on conversion-registry commit `57f254c` plus the pending setup/runbook unit.
+- **Repository state described:** branch `codex/secure-monad-deployment`, based on operator-runbook commit `92cfd98` plus the pending encrypted-keystore deployment unit.
 - **Current milestone:** local Blitz loop, live provider adapters, user-controlled Monad funding, signed attribution, wallet-unique conversion registry, and tested settlement boundary implemented; external credentials and a real testnet deployment remain required.
 - **Related local documentation:** [SETUP.md](./SETUP.md), [brand.md](./brand.md), [contracts/README.md](./contracts/README.md), [README.md](./README.md).
 
@@ -703,7 +703,7 @@ METRIC_ATTESTER_PRIVATE_KEY
 METRIC_ATTESTER_ADDRESS
 MONAD_RPC_URL
 MONAD_CHAIN_ID
-DEPLOYER_PRIVATE_KEY
+DEPLOYER_ADDRESS
 CAMPAIGN_FACTORY_ADDRESS
 CONVERSION_REGISTRY_ADDRESS
 AGENT_TREASURY_ADDRESS
@@ -901,7 +901,7 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 
 ### Current branch, commits, and milestone
 
-- Current branch: `codex/operator-runbook`.
+- Current branch: `codex/secure-monad-deployment`.
 - Baseline scaffold: `4dadc55 chore(traction): scaffold Next.js application`.
 - Brand system: `6ea123b feat(brand): apply Carbon Lime system`.
 - Product DNA slice: `9c4406f feat(product-dna): add bounded website analysis flow`.
@@ -914,6 +914,7 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - X publishing: `f52165e feat(x): add OAuth publishing connector`.
 - Verified attribution: `40bbce9 feat(attribution): persist signed campaign evidence`.
 - Conversion registry: `57f254c feat(contracts): add verified conversion registry`.
+- Operator setup: `92cfd98 docs: add Traction operator setup runbook`.
 - Current milestone: durable local content loop, signed attribution, tested contracts, user-signed Monad funding, and X OAuth publishing boundary.
 
 ### Completed work
@@ -948,10 +949,11 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Atomic local JSON persistence with owner-scoped hydration across development-server restarts; `.data` is gitignored and production must opt in with `TRACTION_STORE_PATH`.
 - Server-recomputed artifact hashes covering image, editable layers, and X copy; publishing uses the saved server artifact rather than client-supplied post media/text.
 - Signed, expiring tracked links bind owner, creative, content hash, and destination; valid clicks are recorded before a no-referrer redirect.
+- Foundry deployment signs through an external encrypted keystore and password file; the Solidity script no longer reads or requires a raw deployer private key.
 
 ### Immediate next steps
 
-1. Deploy and verify contracts from a disposable funded Monad Testnet deployer, then configure the four public addresses.
+1. Faucet-fund the encrypted testnet deployer, broadcast and verify the already-successful deployment simulation, then configure the five public addresses.
 2. Configure X OAuth credentials and verify one real post; the adapter is implemented but no live post is claimed without credentials.
 3. Replace development owner headers and local JSON persistence with authenticated transactional storage before multi-user deployment.
 4. Bind the exact server-recomputed artifact hash into deployed campaign terms.

@@ -77,20 +77,29 @@ The current client-side flow does not use `PRIVY_APP_SECRET`; do not add it unle
 
 Network configuration is already set to chain ID `10143`, RPC `https://testnet-rpc.monad.xyz`, and explorer `https://testnet.monadvision.com`. Re-check the [official Monad docs](https://docs.monad.xyz/) before deployment.
 
-Use a new testnet-only deployer. Never paste a mainnet key into chat or commit it.
+Use a new testnet-only encrypted keystore. Never paste a mainnet key into chat or commit it. The local wallet created for this project lives outside the repository at `~/Desktop/desktopdev_creds/monad_wallet`; its public address is in `address.txt`, while the keystore and password are owner-readable only.
 
 ```bash
 cd contracts
 export MONAD_TESTNET_RPC_URL=https://testnet-rpc.monad.xyz
-export DEPLOYER_PRIVATE_KEY=your_disposable_testnet_private_key
-export PERFORMANCE_REPORTER_ADDRESS=0xyour_reporter_address
+export DEPLOYER_ADDRESS=0xyour_testnet_deployer
+export PERFORMANCE_REPORTER_ADDRESS="$DEPLOYER_ADDRESS"
+export DEPLOYER_KEYSTORE=/absolute/path/to/keystore
+export DEPLOYER_PASSWORD_FILE=/absolute/path/to/keystore-password.txt
 
 # Simulation only
-forge script script/DeployMonadTestnet.s.sol:DeployMonadTestnet --rpc-url monad_testnet
+forge script script/DeployMonadTestnet.s.sol:DeployMonadTestnet \
+  --rpc-url monad_testnet \
+  --sender "$DEPLOYER_ADDRESS" \
+  --keystore "$DEPLOYER_KEYSTORE" \
+  --password-file "$DEPLOYER_PASSWORD_FILE"
 
 # Only after reviewing the simulation
 forge script script/DeployMonadTestnet.s.sol:DeployMonadTestnet \
   --rpc-url monad_testnet \
+  --sender "$DEPLOYER_ADDRESS" \
+  --keystore "$DEPLOYER_KEYSTORE" \
+  --password-file "$DEPLOYER_PASSWORD_FILE" \
   --broadcast
 ```
 
