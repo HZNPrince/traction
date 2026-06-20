@@ -11,6 +11,7 @@ const MAX_PAGES = 4;
 const MAX_BYTES = 1_500_000;
 const FETCH_TIMEOUT_MS = 8_000;
 const TOTAL_TIMEOUT_MS = 22_000;
+const MAX_SCRIPT_BYTES = 1_000_000;
 const SIGNAL_PATHS = /\b(product|products|pricing|features|solutions|use-cases|about|customers|blog|launch|shop)\b/i;
 const CONVENTIONAL_PATHS = ["/product", "/products", "/features", "/pricing", "/solutions", "/use-cases", "/about"];
 
@@ -173,6 +174,42 @@ async function fetchHtml(initialUrl: URL, dependencies: IngestionDependencies = 
     };
   }
   throw new Error("The website redirected too many times.");
+}
+
+async function fetchPublicScript(url: URL, dependencies: IngestionDependencies = {}) {
+  await assertPublicWebsiteUrl(url, dependencies.resolver);
+  const response = await (dependencies.fetchImpl ?? fetch)(url, {
+    redirect: "error",
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    headers: {
+      accept: "application/javascript,text/javascript;q=0.9,*/*;q=0.1",
+      "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 TractionBot/1.0",
+    },
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error("The public application shell was unavailable.");
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!/(?:java|ecma)script|text\/plain/i.test(contentType)) throw new Error("The application shell was not JavaScript.");
+  return (await readBoundedBody(response, MAX_SCRIPT_BYTES)).html;
+}
+
+function scriptShellUrl(page: Page) {
+  const origin = new URL(page.url).origin;
+  return (page.html.match(/<script\b[^>]*src=["'][^"']+["'][^>]*>/gi) ?? [])
+    .map((tag) => toAbsolute(attr(tag, "src"), page.url))
+    .find((value) => value && new URL(value).origin === origin);
+}
+
+function humanStringsFromScript(script: string) {
+  const values = [...script.matchAll(/["'`]([^"'`\\]{18,240})["'`]/g)]
+    .map((match) => clean(match[1]))
+    .filter((value) => {
+      if (value.split(/\s+/).length < 3 || !/[A-Za-z]{4}\s+[A-Za-z]{3}/.test(value)) return false;
+      if (/^(?:https?:|[\w$]+\s*[=:({[]|[\w-]+:\s*\w)/.test(value)) return false;
+      const letters = (value.match(/[A-Za-z]/g) ?? []).length;
+      return letters / value.length > 0.55;
+    });
+  return unique(values, (value) => value, 180).join(". ").slice(0, 60_000);
 }
 
 function pageFromHtml(url: string, html: string, truncated = false): Page {
@@ -400,6 +437,20 @@ export async function analyzeWebsite(
     warnings.push(error instanceof Error ? error.message : "The homepage could not be read.");
     root = pageFromHtml(initial.href, `<title>${initial.hostname}</title>`, false);
   }
+  if (root.text.length < 180 && now() < deadline) {
+    const shellUrl = scriptShellUrl(root);
+    if (shellUrl) {
+      try {
+        const shellText = humanStringsFromScript(await fetchPublicScript(new URL(shellUrl), dependencies));
+        if (shellText.length >= 80) {
+          root.text = `${root.text} ${shellText}`.slice(0, 100_000);
+          warnings.push("The visible site was a JavaScript shell; public bundled copy was read without executing it.");
+        }
+      } catch {
+        // Public script shells are optional evidence and never block the analysis.
+      }
+    }
+  }
   const pages = [root];
   const candidates = crawlCandidates(root);
   for (const href of candidates) {
@@ -429,12 +480,17 @@ export async function analyzeWebsite(
 
   const name = meta(root.html, "og:site_name") || organizationName || root.title.split(/[|—–-]/)[0].trim() || initial.hostname;
   const products = productsFromPages(pages);
+  const titleDescriptor = root.title.split(/[|—–-]/).slice(1).join(" ").trim();
+  const inferredDescription = root.description
+    || titleDescriptor
+    || sentences(root.text).find((sentence) => /\b(product|platform|dashboard|agent|tool|monitor|watch|protect|manage|lending|campaign)\b/i.test(sentence))
+    || "";
   if (!products.length) {
-    products.push({ name, description: root.description || undefined });
+    products.push({ name, description: inferredDescription || undefined });
   }
-  const features = evidence(pages, /\b(feature|include|built|integrat|automat|track|connect|support|create|publish|detect|monitor|protect|manage|alert|platform|tool)\w*\b/i, 8);
-  const benefits = evidence(pages, /\b(save|grow|increase|improve|faster|easier|without|so you can|help\w*|reduce|more|secure|protect|prevent|confidence|visibility|control)\w*\b/i, 8);
-  const audiences = evidence(pages, /\b(for (?:teams|founders|creators|developers|marketers|businesses|brands|agencies|you|families|parents|enterprises|security teams)|built for|designed for|whether you|teams? who|companies? that)\b/i, 6);
+  const features = evidence(pages, /\b(feature|include|built|integrat|automat|track|connect|support|create|publish|detect|monitor|protect|manage|alert|warn|risk|health|liquidat|repay|platform|tool)\w*\b/i, 8);
+  const benefits = evidence(pages, /\b(save|grow|increase|improve|faster|easier|without|before|so you can|help\w*|reduce|more|secure|protect|prevent|confidence|visibility|control)\w*\b/i, 8);
+  const audiences = evidence(pages, /\b(for (?:teams|founders|creators|developers|marketers|businesses|brands|agencies|you|families|parents|enterprises|security teams|traders|investors|lenders|borrowers|solana users)|built for|designed for|whether you|teams? who|companies? that|your (?:solana |defi |crypto )?(?:lending )?positions)\b/i, 6);
   const pricing = evidence(pages, /(?:[$€£]\s?\d+|\d+\s?(?:usd|usdc)|per month|\/month|pricing|free plan|annual)/i, 6);
   const painPoints = evidence(pages, /\b(problem|struggl|manual|waste|slow|difficult|fragment|expensive|overwhelm|without)\w*\b/i, 6);
   const differentiators = evidence(pages, /\b(unlike|only|unique|first|instead|different|open source|proprietary|native)\b/i, 6);
@@ -463,14 +519,14 @@ export async function analyzeWebsite(
     offers,
     content: existingContent,
     audiences,
-    description: root.description || products[0]?.description || "",
+    description: inferredDescription || products[0]?.description || "",
     ctas: callsToAction,
   });
 
   const productDna: ProductDna = {
     identity: {
       name,
-      description: root.description || products[0]?.description || `Product DNA extracted from ${initial.hostname}.`,
+      description: inferredDescription || products[0]?.description || `Product profile for ${initial.hostname}.`,
       domain: new URL(root.url).hostname,
       colors: colorsFromHtml(root.html),
       logo,

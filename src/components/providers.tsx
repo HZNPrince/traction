@@ -19,8 +19,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
           ethereum: { createOnLogin: "users-without-wallets" },
         },
         appearance: {
-          theme: "dark",
-          accentColor: "#C7E85B",
+          theme: "light",
+          accentColor: "#6D7F20",
           logo: undefined,
         },
       }}

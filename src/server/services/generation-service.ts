@@ -20,6 +20,10 @@ import {
   generationStore,
   type GenerationStore,
 } from "@/server/repositories/generation-store";
+import {
+  generatePremiumPrompt,
+  generateAlternatePrompt,
+} from "@/server/prompts/image-generation";
 
 function now() {
   return new Date().toISOString();
@@ -120,14 +124,23 @@ export class GenerationService {
     const jobId = `job_${randomUUID()}`;
     const angles = angleInputs(dna, count);
     const sourceAssets = dna.visualAssets.slice(0, 4).map((asset) => asset.url);
-    const prompts = angles.map((angle) =>
-      [
-        `Create a premium 16:9 product campaign image for ${dna.identity.name}.`,
-        `Campaign angle: ${angle.title}.`,
-        `Evidence-backed message: ${angle.evidence}.`,
-        "Clean editorial product art direction, off-white canvas, strong readable hierarchy, dark ink text, restrained lime accent.",
-        "Do not add unsupported numbers, testimonials, logos, or claims.",
-      ].join(" "),
+
+    const prompts = angles.map((angle, idx) =>
+      idx % 2 === 0
+        ? generatePremiumPrompt({
+            brandName: dna.identity.name,
+            angle: angle.title,
+            evidence: angle.evidence,
+            colors: dna.identity.colors,
+            domain: dna.identity.domain,
+          })
+        : generateAlternatePrompt({
+            brandName: dna.identity.name,
+            angle: angle.title,
+            evidence: angle.evidence,
+            colors: dna.identity.colors,
+            domain: dna.identity.domain,
+          }, idx),
     );
     let job = generationJobSchema.parse({
       id: jobId,

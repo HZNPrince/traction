@@ -70,6 +70,28 @@ describe("resilient website ingestion", () => {
     expect(dna.opportunities.some((angle) => angle.evidence.includes("customer feedback"))).toBe(true);
   });
 
+  it("reads bounded human copy from a same-origin JavaScript application shell", async () => {
+    const page = `<html><head><title>Aegis — Solana Lending Dashboard</title><script type="module" src="/assets/app.js"></script></head><body><div id="root"></div></body></html>`;
+    const script = `const copy = "One dashboard. Multiple protocols. Cross-protocol weighted health so you stop juggling tabs.";
+      const feature = "AI risk summaries, liquidation warnings, and protocol events for your Solana lending positions.";
+      const benefit = "Get a Telegram alert before liquidation, not after.";`;
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const path = new URL(String(input)).pathname;
+      if (path === "/") return htmlResponse(page);
+      if (path === "/assets/app.js") return new Response(script, { headers: { "content-type": "application/javascript" } });
+      return htmlResponse("missing", { status: 404 });
+    });
+    const dna = await analyzeWebsite("https://aegis.example", {
+      fetchImpl: fetchImpl as typeof fetch,
+      resolver: publicResolver,
+    });
+    expect(dna.identity.description).toBe("Solana Lending Dashboard");
+    expect(dna.features.some((item) => /risk summaries/i.test(item.value))).toBe(true);
+    expect(dna.benefits.some((item) => /before liquidation/i.test(item.value))).toBe(true);
+    expect(dna.audiences.some((item) => /lending positions/i.test(item.value))).toBe(true);
+    expect(dna.opportunities.length).toBeGreaterThanOrEqual(3);
+  });
+
   it("does not follow a redirect to a private address", async () => {
     const requestedUrls: string[] = [];
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
