@@ -73,7 +73,7 @@ implements ImageGenerationProvider {
     const headline = headlineLines
       .map(
         (line, index) =>
-          `<text x="72" y="${176 + index * 64}" fill="#F3F5EC" font-size="56" font-weight="700">${escapeXml(line)}</text>`,
+          `<text x="72" y="${176 + index * 64}" fill="#F3F5EC" font-family="Arial, sans-serif" font-size="56" font-weight="700">${escapeXml(line)}</text>`,
       )
       .join("");
     const signature = createHash("sha256")
@@ -86,9 +86,9 @@ implements ImageGenerationProvider {
 <circle cx="${input.width - 122}" cy="118" r="48" fill="${primary}"/>
 <text x="72" y="92" fill="${primary}" font-size="22" font-family="monospace">TRACTION / LOCAL MOCK</text>
 ${headline}
-<text x="72" y="${390 + Math.max(0, headlineLines.length - 1) * 36}" fill="#B8BDAE" font-size="28">${escapeXml(input.subhead.slice(0, 92))}</text>
+<text x="72" y="${390 + Math.max(0, headlineLines.length - 1) * 36}" fill="#B8BDAE" font-family="Arial, sans-serif" font-size="28">${escapeXml(input.subhead.slice(0, 92))}</text>
 <rect x="72" y="${input.height - 128}" width="210" height="54" rx="6" fill="${primary}"/>
-<text x="94" y="${input.height - 92}" fill="#10110D" font-size="22" font-weight="700">${escapeXml(input.cta)}</text>
+<text x="94" y="${input.height - 92}" fill="#10110D" font-family="Arial, sans-serif" font-size="22" font-weight="700">${escapeXml(input.cta)}</text>
 <text x="${input.width - 230}" y="${input.height - 88}" fill="#737968" font-size="16" font-family="monospace">${signature}</text>
 </svg>`;
     const imageDataUrl = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;

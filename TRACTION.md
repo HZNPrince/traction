@@ -4,8 +4,8 @@
 
 - **Status:** Living source of truth for product, architecture, UX, security boundaries, and delivery scope.
 - **Last updated:** 2026-06-20.
-- **Repository state described:** branch `codex/product-dna-backend`, after the Blitz Mode documentation reset `f6cdd6e`.
-- **Current milestone:** typed Product DNA and visual-generation backend implemented; next build the approve/reject Blitz stack and inline composer before publishing, wallet, and contracts.
+- **Repository state described:** branch `codex/blitz-mode-ui`, based on backend commit `30ed507`.
+- **Current milestone:** local URL → Product DNA → visual stack → approve/reject → edit/save-draft loop implemented and browser-verified; next build Monad contracts before live wallet and X adapters.
 - **Related local documentation:** [brand.md](./brand.md), [README.md](./README.md).
 
 This document distinguishes **current implementation** from **planned architecture**. A statement under a “Planned” heading is not a claim that the code exists.
@@ -84,7 +84,7 @@ Traction is deliberately not:
 2. **Progressive extraction.** Traction shows concrete work as it reads site structure, finds products, maps customer value, identifies audiences, audits assets, and builds campaign opportunities.
 3. **Product DNA review.** The user inspects evidence with source-page provenance. Missing information and unsupported claims remain visible rather than being silently inferred.
 4. **Automatic visual content stack.** The agent derives campaign angles and image prompts from Product DNA without asking for a user prompt, then creates three to six ready-to-review visual campaigns.
-5. **Blitz decisions.** The user sees one stable, full-size candidate at a time with image, angle/title, proposed X copy, and icon-only reject/approve controls. Reject advances immediately and may record a compact reason. Approve opens the composer.
+5. **Blitz decisions.** The user sees one stable, full-size candidate at a time with image, angle/title, proposed X copy, and icon-led reject/approve controls. Reject advances immediately and may record a compact reason. Approve opens the composer.
 6. **Content editing.** The user edits the approved X caption/thread and feasible creative layers: headline, subhead, CTA, product image, palette, and layout variant. The rendered image preview remains stable while controls change.
 7. **Social authorization and publishing.** OAuth is requested only when the user chooses to publish. The user selects or confirms the account and approves the exact content. Traction records a content hash, authorized account, connector, and remote post ID.
 8. **Performance contract approval.** The user reviews and approves the campaign’s maximum payout, base fee, verified-conversion rate, capped soft-metric component, milestones, deadline, and refund behavior. The escrow is prefunded on Monad testnet.
@@ -380,7 +380,9 @@ type ContentVariant = {
 
 ### Current implementation
 
-[src/server/services/generation-service.ts](./src/server/services/generation-service.ts) derives three to six evidence-bound visual prompts without a user prompt and records generation inputs, provider/model/mode, seed/options, source assets, media metadata, layers, X copy, hashes, ownership, timestamps, and decision state. [src/server/providers/image-generation.ts](./src/server/providers/image-generation.ts) implements the Cloudflare Workers AI and deterministic local adapters. The current UI has not yet been connected to this service. Storage remains process-local and publishing is not implemented.
+[src/server/services/generation-service.ts](./src/server/services/generation-service.ts) derives three to six evidence-bound visual prompts without a user prompt and records generation inputs, provider/model/mode, seed/options, source assets, media metadata, layers, X copy, hashes, ownership, timestamps, and decision state. [src/server/providers/image-generation.ts](./src/server/providers/image-generation.ts) implements the Cloudflare Workers AI and deterministic local adapters.
+
+[src/components/traction-workspace.tsx](./src/components/traction-workspace.tsx) now consumes the typed APIs through the canonical Blitz flow: review Product DNA, generate four campaigns, inspect one stable full-size candidate, reject with an optional reason or approve into the composer, edit X copy and creative layers, save a draft, and inspect chronological activity. Arrow-key decisions supplement visible controls. Local outputs are labeled `LOCAL MOCK`, and Connect X / Publish remains disabled with explicit copy until a real connector exists. Storage remains process-local and publishing is not implemented.
 
 ## 10. Social connectors
 
@@ -839,7 +841,7 @@ Before demo day, implement and rehearse fallbacks; these are not currently in th
 │   ├── layout.tsx                    # Metadata and offline-safe font setup
 │   └── page.tsx                      # Traction workspace entry point
 ├── src/components/
-│   └── traction-workspace.tsx        # URL, progress, DNA, opportunities UI
+│   └── traction-workspace.tsx        # URL, DNA, Blitz review, editor, activity UI
 ├── src/lib/
 │   ├── ingestion.ts                  # Bounded SSRF-aware extractor
 │   └── product-dna.ts                # Legacy UI compatibility types
@@ -866,13 +868,14 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 
 ### Current branch, commits, and milestone
 
-- Current branch: `codex/product-dna-backend`.
+- Current branch: `codex/blitz-mode-ui`.
 - Baseline scaffold: `4dadc55 chore(traction): scaffold Next.js application`.
 - Brand system: `6ea123b feat(brand): apply Carbon Lime system`.
 - Product DNA slice: `9c4406f feat(product-dna): add bounded website analysis flow`.
 - Canonical documentation: `be4881c docs: add canonical Traction project overview`.
 - Blitz Mode scope reset: `f6cdd6e docs: reset MVP scope around Blitz Mode`.
-- Current milestone: URL → canonical Product DNA → typed visual generation jobs → next: one-at-a-time Blitz review and composer.
+- Typed generation backend: `30ed507 feat(backend): add typed visual generation pipeline`.
+- Current milestone: local URL → Product DNA → generate → approve/reject → edit → save draft → activity.
 
 ### Completed work
 
@@ -888,17 +891,21 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Cloudflare Workers AI FLUX.1-schnell adapter plus deterministic visibly labeled local adapter.
 - Generation, job status, approve, reject, save-draft, and activity endpoints.
 - Unit coverage for URL safety, schema validation, transitions, deterministic output, credential fallback, and Cloudflare response handling.
-- ESLint, TypeScript, and 23 backend tests pass. Production build is configured to avoid network font fetches.
+- Stable one-at-a-time Blitz review with local/live provider labeling, optional rejection reason, visible icon controls, and keyboard shortcuts.
+- Inline composer for X copy, headline, subhead, CTA, layout, and source-image selection with responsive creative preview.
+- Chronological activity view and honest placeholders for impressions, projected earnings, and settled earnings.
+- Draft save feedback and a disabled, explicitly non-published X boundary.
+- ESLint, TypeScript, 23 tests, production build, and desktop/mobile browser verification pass.
 
 ### Immediate next steps
 
-1. Build the stable, full-size, one-at-a-time Blitz decision stack against the generation APIs.
-2. Add the inline composer for X copy and editable headline, subhead, CTA, product image, palette, and layout.
-3. Replace process-local storage and development owner headers with authenticated durable persistence before multi-user deployment.
-4. Recompute edited-content hashes server-side and add a stored approval boundary for the exact publish payload.
-5. Scaffold Foundry contracts and tests for the MVP escrow, oracle/registry, treasury, and mock stablecoin.
-6. Add the Privy wallet boundary and X OAuth/publishing only after the local content loop works.
-7. Add tracked links and a minimal Monad testnet conversion page.
+1. Scaffold Foundry contracts and tests for the MVP escrow, performance oracle/registry, treasury, and mock stablecoin.
+2. Replace process-local storage and development owner headers with authenticated durable persistence before multi-user deployment.
+3. Recompute edited-content hashes server-side and add a stored approval boundary for the exact publish payload.
+4. Add the Privy wallet boundary and funded-campaign transaction preparation against verified Monad Testnet configuration.
+5. Add X OAuth/publishing only when credentials exist; preserve the honest disabled boundary otherwise.
+6. Add tracked links and a minimal Monad testnet conversion page.
+7. Add real metric snapshots, projected earnings, and settled earnings to Activity.
 8. Replace the scaffold README with concise project setup that points to this file.
 
 ### Known risks and open decisions
