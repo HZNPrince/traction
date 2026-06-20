@@ -21,6 +21,7 @@ import type {
   GenerationJob,
 } from "@/server/domain/generation";
 import type { ProductDnaRecord } from "@/server/domain/product-dna";
+import { WalletPanel } from "@/components/wallet-panel";
 
 type View =
   | "input"
@@ -862,6 +863,7 @@ function Composer({
           {error ? (
             <p role="alert" className="text-sm text-destructive">{error}</p>
           ) : null}
+          <WalletPanel contentHash={creative.contentHash} />
           <div className="grid gap-2 pt-2">
             <button
               type="button"

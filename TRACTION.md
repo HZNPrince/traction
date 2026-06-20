@@ -4,8 +4,8 @@
 
 - **Status:** Living source of truth for product, architecture, UX, security boundaries, and delivery scope.
 - **Last updated:** 2026-06-20.
-- **Repository state described:** branch `codex/monad-contracts`, based on Blitz UI commit `427d753`.
-- **Current milestone:** local content loop and tested Monad escrow package implemented; next connect the user-controlled wallet transaction boundary before live X publishing.
+- **Repository state described:** branch `codex/embedded-wallets`, based on contracts commit `350e70b`.
+- **Current milestone:** user-controlled Privy wallet and explicit Monad approval/funding transaction boundary implemented; deployment credentials and contract addresses remain external requirements.
 - **Related local documentation:** [brand.md](./brand.md), [README.md](./README.md).
 
 This document distinguishes **current implementation** from **planned architecture**. A statement under a “Planned” heading is not a claim that the code exists.
@@ -418,6 +418,10 @@ MVP implements one real connector. Do not build several partial connectors. Deci
 ## Embedded wallet boundary
 
 Use Privy as the first live embedded-wallet adapter behind an `EmbeddedWalletProvider` interface. Provide a local/dev adapter so Product DNA, generation, decisions, editing, and drafts work before Privy credentials exist.
+
+### Current implementation
+
+The root provider conditionally initializes Privy only when `NEXT_PUBLIC_PRIVY_APP_ID` exists. Privy automatically creates an EVM embedded wallet for authenticated users and is restricted to Monad Testnet in the application configuration. The approved-creative composer shows wallet identity, MON and mUSDC balances, campaign economics, and two separate user-signature actions: ERC-20 allowance followed by atomic factory funding. Transaction states link to MonadVision. No backend signing key is used. When Privy or deployed contract addresses are missing, the panel explains the missing configuration and does not simulate a wallet or transaction.
 
 - Create or attach one user-controlled embedded EVM wallet during onboarding.
 - Monad Testnet is a supported/default chain after its chain ID, RPC, explorer, and currency values are verified against official Monad documentation.
@@ -890,7 +894,7 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 
 ### Current branch, commits, and milestone
 
-- Current branch: `codex/monad-contracts`.
+- Current branch: `codex/embedded-wallets`.
 - Baseline scaffold: `4dadc55 chore(traction): scaffold Next.js application`.
 - Brand system: `6ea123b feat(brand): apply Carbon Lime system`.
 - Product DNA slice: `9c4406f feat(product-dna): add bounded website analysis flow`.
@@ -898,7 +902,8 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Blitz Mode scope reset: `f6cdd6e docs: reset MVP scope around Blitz Mode`.
 - Typed generation backend: `30ed507 feat(backend): add typed visual generation pipeline`.
 - Blitz Mode UI: `427d753 feat(ui): build Blitz Mode campaign review`.
-- Current milestone: local content loop plus tested, undeployed Monad performance escrow.
+- Monad contracts: `350e70b feat(contracts): add Monad performance escrow`.
+- Current milestone: local content loop, tested contracts, and user-signed Monad funding boundary.
 
 ### Completed work
 
@@ -922,14 +927,15 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Foundry package with MockUSDC, authorized/finalized performance oracle, atomically funded campaign factory, capped tier escrow, and reinvestment-limited treasury.
 - Eleven passing Solidity unit/fuzz tests, including 256-run tier-boundary fuzzing.
 - Monad Testnet deployment script and README with chain `10143`; no deployment has been claimed.
+- Conditional Privy authentication and embedded EVM wallet creation on Monad Testnet.
+- Explicit two-signature mUSDC allowance and campaign-factory funding flow with balance and explorer states.
 
 ### Immediate next steps
 
-1. Add the `EmbeddedWalletProvider` boundary, local adapter, and Privy integration/configuration for Monad Testnet.
-2. Prepare user-authorized campaign approval, mock-token approval, and factory transaction flows without backend key custody.
+1. Deploy and verify contracts from a disposable funded Monad Testnet deployer, then configure the four public addresses.
+2. Add X OAuth/publishing only when credentials exist; preserve the honest disabled boundary otherwise.
 3. Replace process-local storage and development owner headers with authenticated durable persistence before multi-user deployment.
 4. Recompute edited-content hashes server-side and bind the exact approved artifact into campaign terms.
-5. Add X OAuth/publishing only when credentials exist; preserve the honest disabled boundary otherwise.
 6. Add tracked links and a minimal Monad testnet conversion page, then extend the oracle/registry model beyond the simplified tier score.
 7. Add real metric snapshots, projected earnings, and settled earnings to Activity.
 8. Deploy only after a reviewed simulation succeeds; then record verified addresses and explorer links.
