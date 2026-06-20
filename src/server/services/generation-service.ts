@@ -32,6 +32,18 @@ function numericSeed(value: string) {
   );
 }
 
+export function computeCreativeContentHash(
+  input: Pick<GeneratedCreative, "imageDataUrl" | "layers" | "xCopy">,
+) {
+  return createHash("sha256")
+    .update(JSON.stringify({
+      imageDataUrl: input.imageDataUrl,
+      layers: input.layers,
+      xCopy: input.xCopy,
+    }))
+    .digest("hex");
+}
+
 function event(
   ownerId: string,
   entityId: string,
@@ -149,7 +161,20 @@ export class GenerationService {
             dna.identity.colors[1] ?? "#10110D",
           ],
         });
-        const creative = generatedCreativeSchema.parse({
+        const layers: GeneratedCreative["layers"] = {
+          headline,
+          subhead,
+          cta,
+          productImageUrl: sourceAssets[0],
+          palette: [
+            dna.identity.colors[0] ?? "#C7E85B",
+            dna.identity.colors[1] ?? "#10110D",
+            "#F3F5EC",
+          ],
+          layout: ["launch", "signal", "split", "proof"][index % 4] as GeneratedCreative["layers"]["layout"],
+        };
+        const xCopy = `${headline}\n\n${angle.evidence}\n\n${cta}`;
+        const creativeInput = {
           id: `creative_${randomUUID()}`,
           jobId,
           ownerId: input.ownerId,
@@ -166,25 +191,16 @@ export class GenerationService {
           mediaType: output.mediaType,
           width: output.width,
           height: output.height,
-          layers: {
-            headline,
-            subhead,
-            cta,
-            productImageUrl: sourceAssets[0],
-            palette: [
-              dna.identity.colors[0] ?? "#C7E85B",
-              dna.identity.colors[1] ?? "#10110D",
-              "#F3F5EC",
-            ],
-            layout: ["launch", "signal", "split", "proof"][index % 4],
-          },
-          xCopy: `${headline}\n\n${angle.evidence}\n\n${cta}`,
-          contentHash: createHash("sha256")
-            .update(`${output.imageDataUrl}:${headline}:${angle.evidence}`)
-            .digest("hex"),
+          layers,
+          xCopy,
+          destinationUrl: dna.sourcePages[0],
           status: "GENERATED",
           createdAt: now(),
           updatedAt: now(),
+        };
+        const creative = generatedCreativeSchema.parse({
+          ...creativeInput,
+          contentHash: computeCreativeContentHash({ imageDataUrl: output.imageDataUrl, layers, xCopy }),
         });
         this.store.saveCreative(creative);
         job.creativeIds.push(creative.id);
@@ -251,6 +267,7 @@ export class GenerationService {
     const updated = generatedCreativeSchema.parse({
       ...creative,
       ...patch,
+      contentHash: computeCreativeContentHash({ ...creative, ...patch }),
       status: "DRAFT",
       updatedAt: now(),
     });
@@ -263,6 +280,18 @@ export class GenerationService {
 
   activity(ownerId: string) {
     return this.store.getActivity(ownerId);
+  }
+
+  getCreative(id: string, ownerId: string) {
+    return this.requireCreative(id, ownerId);
+  }
+
+  recordAttributionClick(id: string, ownerId: string) {
+    const creative = this.requireCreative(id, ownerId);
+    this.store.addActivity(
+      event(ownerId, id, "ATTRIBUTION_CLICKED", creative.angleTitle),
+    );
+    return creative;
   }
 
   beginPublishing(id: string, ownerId: string) {

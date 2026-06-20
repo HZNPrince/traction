@@ -2,8 +2,6 @@ import { z } from "zod";
 
 export const xPublishInputSchema = z.object({
   creativeId: z.string().min(1),
-  text: z.string().min(1).max(10_000),
-  imageDataUrl: z.string().startsWith("data:image/").optional(),
 });
 
 async function xRequest(url: string, accessToken: string, init: RequestInit) {

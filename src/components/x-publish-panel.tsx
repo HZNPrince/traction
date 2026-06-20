@@ -54,14 +54,17 @@ export function XPublishPanel({ creative }: { creative: GeneratedCreative }) {
   async function publish() {
     setState((current) => ({ ...current, publishing: true, error: "" }));
     try {
+      const draftResponse = await fetch(`/api/creatives/${creative.id}/draft`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ xCopy: creative.xCopy, layers: creative.layers }),
+      });
+      const draftPayload = await draftResponse.json() as { ok: boolean; error?: string };
+      if (!draftPayload.ok) throw new Error(draftPayload.error ?? "Could not save the exact artifact before publishing.");
       const response = await fetch("/api/publications/x", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          creativeId: creative.id,
-          text: creative.xCopy,
-          imageDataUrl: creative.imageDataUrl,
-        }),
+        body: JSON.stringify({ creativeId: creative.id }),
       });
       const payload = await response.json() as { ok: boolean; creative?: GeneratedCreative; error?: string };
       if (!payload.ok || !payload.creative?.publication) throw new Error(payload.error ?? "X publishing failed.");

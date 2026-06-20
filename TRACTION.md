@@ -621,9 +621,10 @@ Implemented Blitz backend endpoints:
 - `GET /api/connectors/x/authorize` — begin X OAuth 2.0 with PKCE at publish time.
 - `GET /api/connectors/x/callback` — validate OAuth state, exchange the code, and store encrypted tokens in an HttpOnly cookie.
 - `GET /api/connectors/x/status` — report configured/connected state without exposing tokens.
-- `POST /api/publications/x` — refresh credentials when needed, upload a live raster creative, create the X post, and persist its remote ID/URL in the process-local store.
+- `POST /api/publications/x` — save and re-hash the exact artifact, refresh credentials when needed, append its signed tracked link, upload its live raster, create the X post, and persist the remote ID/URL.
+- `GET /r/:token` — verify a signed, expiring creative/content-hash attribution token, record the click, and redirect without leaking a referrer.
 
-These endpoints currently use an `x-traction-owner` development ownership header with a `local-user` fallback. Replace this with authenticated workspace identity before multi-user deployment. Mutations are Zod-validated and state-checked, but storage and activity are process-local.
+These endpoints currently use an `x-traction-owner` development ownership header with a `local-user` fallback. Replace this with authenticated workspace identity before multi-user deployment. Mutations are Zod-validated and state-checked. Next development uses an atomic JSON snapshot at `.data/traction-store.json`; production uses it only when `TRACTION_STORE_PATH` is explicitly configured. This adapter is durable for the local hackathon demo, not a substitute for transactional multi-user Postgres/object storage.
 
 Planned endpoints:
 
@@ -669,6 +670,7 @@ Names only; never commit values:
 ```text
 DATABASE_URL
 DIRECT_DATABASE_URL
+TRACTION_STORE_PATH
 APP_BASE_URL
 SESSION_SECRET
 ENCRYPTION_KEY
@@ -897,7 +899,7 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 
 ### Current branch, commits, and milestone
 
-- Current branch: `codex/x-publishing`.
+- Current branch: `codex/verified-attribution`.
 - Baseline scaffold: `4dadc55 chore(traction): scaffold Next.js application`.
 - Brand system: `6ea123b feat(brand): apply Carbon Lime system`.
 - Product DNA slice: `9c4406f feat(product-dna): add bounded website analysis flow`.
@@ -907,7 +909,8 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Blitz Mode UI: `427d753 feat(ui): build Blitz Mode campaign review`.
 - Monad contracts: `350e70b feat(contracts): add Monad performance escrow`.
 - Embedded wallets: `d1cee6d feat(wallet): add user-signed Monad campaign funding`.
-- Current milestone: local content loop, tested contracts, user-signed Monad funding, and X OAuth publishing boundary.
+- X publishing: `f52165e feat(x): add OAuth publishing connector`.
+- Current milestone: durable local content loop, signed attribution, tested contracts, user-signed Monad funding, and X OAuth publishing boundary.
 
 ### Completed work
 
@@ -927,7 +930,7 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Inline composer for X copy, headline, subhead, CTA, layout, and source-image selection with responsive creative preview.
 - Chronological activity view and honest placeholders for impressions, projected earnings, and settled earnings.
 - Draft save feedback and an explicitly non-published local/mock boundary.
-- ESLint, TypeScript, 23 tests, production build, and desktop/mobile browser verification pass.
+- ESLint, TypeScript, 34 application tests, production build, and desktop/mobile browser verification pass.
 - Foundry package with MockUSDC, authorized/finalized performance oracle, atomically funded campaign factory, capped tier escrow, and reinvestment-limited treasury.
 - Eleven passing Solidity unit/fuzz tests, including 256-run tier-boundary fuzzing.
 - Monad Testnet deployment script and README with chain `10143`; no deployment has been claimed.
@@ -937,14 +940,17 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - X requests `tweet.read`, `tweet.write`, `users.read`, and `offline.access`; the latter is required because Traction refreshes the short-lived user access token. The local callback is `http://127.0.0.1:3000/api/connectors/x/callback` and must exactly match the X developer-app allowlist. Do not substitute `localhost`.
 - Real X image upload and post creation through the X API, with remote post ID/URL recorded in creative state and Activity.
 - X publishing remains disabled until credentials exist and refuses deterministic local SVG mock assets instead of representing them as live posts.
+- Atomic local JSON persistence with owner-scoped hydration across development-server restarts; `.data` is gitignored and production must opt in with `TRACTION_STORE_PATH`.
+- Server-recomputed artifact hashes covering image, editable layers, and X copy; publishing uses the saved server artifact rather than client-supplied post media/text.
+- Signed, expiring tracked links bind owner, creative, content hash, and destination; valid clicks are recorded before a no-referrer redirect.
 
 ### Immediate next steps
 
 1. Deploy and verify contracts from a disposable funded Monad Testnet deployer, then configure the four public addresses.
 2. Configure X OAuth credentials and verify one real post; the adapter is implemented but no live post is claimed without credentials.
-3. Replace process-local storage and development owner headers with authenticated durable persistence before multi-user deployment.
-4. Recompute edited-content hashes server-side and bind the exact approved artifact into campaign terms.
-6. Add tracked links and a minimal Monad testnet conversion page, then extend the oracle/registry model beyond the simplified tier score.
+3. Replace development owner headers and local JSON persistence with authenticated transactional storage before multi-user deployment.
+4. Bind the exact server-recomputed artifact hash into deployed campaign terms.
+6. Add a minimal Monad testnet conversion page, then extend the oracle/registry model beyond the simplified tier score.
 7. Add real metric snapshots, projected earnings, and settled earnings to Activity.
 8. Deploy only after a reviewed simulation succeeds; then record verified addresses and explorer links.
 
@@ -952,7 +958,7 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 
 - DNS rebinding is not fully closed until outbound connections are IP-pinned or routed through a controlled egress layer.
 - Heuristic extraction is noisy on navigation-heavy pages; evidence spans, confidence, user corrections, and model-assisted synthesis are needed.
-- Product DNA and agent state use process-local storage and are not durable.
+- Local state is restart-durable but the JSON adapter is single-process and unsuitable for concurrent/serverless production deployment.
 - Exact edited-artifact approval is not yet bound into campaign terms; publish authorization is implemented through X user OAuth.
 - The image provider boundary is decided for MVP; the durable workflow engine remains undecided.
 - The X connector depends on an approved developer app, API credits, and a redirect URI that exactly matches `X_REDIRECT_URI`.
