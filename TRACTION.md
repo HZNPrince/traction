@@ -4,8 +4,8 @@
 
 - **Status:** Living source of truth for product, architecture, UX, security boundaries, and delivery scope.
 - **Last updated:** 2026-06-20.
-- **Repository state described:** branch `codex/blitz-mode-ui`, based on backend commit `30ed507`.
-- **Current milestone:** local URL → Product DNA → visual stack → approve/reject → edit/save-draft loop implemented and browser-verified; next build Monad contracts before live wallet and X adapters.
+- **Repository state described:** branch `codex/monad-contracts`, based on Blitz UI commit `427d753`.
+- **Current milestone:** local content loop and tested Monad escrow package implemented; next connect the user-controlled wallet transaction boundary before live X publishing.
 - **Related local documentation:** [brand.md](./brand.md), [README.md](./README.md).
 
 This document distinguishes **current implementation** from **planned architecture**. A statement under a “Planned” heading is not a claim that the code exists.
@@ -472,6 +472,20 @@ The contract checks the authorized signer, EIP-712 domain, campaign/content regi
 
 Target network for MVP: **Monad testnet, chain ID `10143`**. Use Solidity, Foundry, OpenZeppelin, viem, wagmi, and a mock stablecoin with explicit decimals.
 
+### Current implementation
+
+The Foundry package in [contracts](./contracts) implements:
+
+- `MockUSDC`, a six-decimal unrestricted mint token for tests only.
+- `PerformanceOracle`, with owner-managed reporters, monotonic scores, evidence hashes, and one-way finalization.
+- `CampaignFactory`, which deploys one escrow per campaign and atomically prefunds it through `SafeERC20`.
+- `PerformanceEscrow`, with immutable creator, beneficiary, token, oracle, base fee, cumulative performance tiers, maximum payout, expiry, and terms hash.
+- `AgentTreasury`, with owner withdrawals and a per-call reinvestment cap based on current token balance.
+
+The simplified MVP settlement is `baseFee + cumulative reached tier bonuses`, capped structurally by prefunding. Settlement pays the beneficiary once and refunds unused budget to the creator in the same CEI-protected call. The creator can recover the full budget only after expiry while the campaign remains funded. Eleven Foundry tests cover authorization, monotonic/finalized oracle state, double settlement, tier boundaries with 256 fuzz runs, insufficient allowance, expiry/refunds, and treasury reinvestment caps.
+
+This package is **not deployed**. No address in documentation or environment configuration is a deployment claim.
+
 ### `CampaignFactory`
 
 Responsibilities:
@@ -830,6 +844,11 @@ Before demo day, implement and rehearse fallbacks; these are not currently in th
 ├── README.md                         # Scaffold-level setup notes; needs product rewrite
 ├── package.json                      # Next.js application scripts and dependencies
 ├── next.config.ts                    # Next/Turbopack configuration
+├── contracts/
+│   ├── src/                          # Factory, escrow, oracle, treasury, MockUSDC
+│   ├── test/                         # Unit and fuzz tests
+│   ├── script/                       # Monad Testnet deployment script
+│   └── README.md                     # Commands, network, deployment boundary
 ├── src/app/
 │   ├── api/
 │   │   ├── analyze/route.ts          # Bounded analysis plus canonical Product DNA
@@ -862,20 +881,24 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm build
+cd contracts
+forge fmt --check
+forge test -vvv
 ```
 
 The local application runs at `http://127.0.0.1:3000` or the URL printed by Next.js. Builds do not fetch fonts from the network.
 
 ### Current branch, commits, and milestone
 
-- Current branch: `codex/blitz-mode-ui`.
+- Current branch: `codex/monad-contracts`.
 - Baseline scaffold: `4dadc55 chore(traction): scaffold Next.js application`.
 - Brand system: `6ea123b feat(brand): apply Carbon Lime system`.
 - Product DNA slice: `9c4406f feat(product-dna): add bounded website analysis flow`.
 - Canonical documentation: `be4881c docs: add canonical Traction project overview`.
 - Blitz Mode scope reset: `f6cdd6e docs: reset MVP scope around Blitz Mode`.
 - Typed generation backend: `30ed507 feat(backend): add typed visual generation pipeline`.
-- Current milestone: local URL → Product DNA → generate → approve/reject → edit → save draft → activity.
+- Blitz Mode UI: `427d753 feat(ui): build Blitz Mode campaign review`.
+- Current milestone: local content loop plus tested, undeployed Monad performance escrow.
 
 ### Completed work
 
@@ -896,17 +919,20 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Chronological activity view and honest placeholders for impressions, projected earnings, and settled earnings.
 - Draft save feedback and a disabled, explicitly non-published X boundary.
 - ESLint, TypeScript, 23 tests, production build, and desktop/mobile browser verification pass.
+- Foundry package with MockUSDC, authorized/finalized performance oracle, atomically funded campaign factory, capped tier escrow, and reinvestment-limited treasury.
+- Eleven passing Solidity unit/fuzz tests, including 256-run tier-boundary fuzzing.
+- Monad Testnet deployment script and README with chain `10143`; no deployment has been claimed.
 
 ### Immediate next steps
 
-1. Scaffold Foundry contracts and tests for the MVP escrow, performance oracle/registry, treasury, and mock stablecoin.
-2. Replace process-local storage and development owner headers with authenticated durable persistence before multi-user deployment.
-3. Recompute edited-content hashes server-side and add a stored approval boundary for the exact publish payload.
-4. Add the Privy wallet boundary and funded-campaign transaction preparation against verified Monad Testnet configuration.
+1. Add the `EmbeddedWalletProvider` boundary, local adapter, and Privy integration/configuration for Monad Testnet.
+2. Prepare user-authorized campaign approval, mock-token approval, and factory transaction flows without backend key custody.
+3. Replace process-local storage and development owner headers with authenticated durable persistence before multi-user deployment.
+4. Recompute edited-content hashes server-side and bind the exact approved artifact into campaign terms.
 5. Add X OAuth/publishing only when credentials exist; preserve the honest disabled boundary otherwise.
-6. Add tracked links and a minimal Monad testnet conversion page.
+6. Add tracked links and a minimal Monad testnet conversion page, then extend the oracle/registry model beyond the simplified tier score.
 7. Add real metric snapshots, projected earnings, and settled earnings to Activity.
-8. Replace the scaffold README with concise project setup that points to this file.
+8. Deploy only after a reviewed simulation succeeds; then record verified addresses and explorer links.
 
 ### Known risks and open decisions
 
@@ -920,6 +946,8 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Unique wallets do not eliminate Sybil behavior.
 - Performance economics, soft-metric cap, conversion rate, and milestone values need simulation.
 - Contract upgrade strategy and administrative pause scope remain open; minimize both for the MVP.
+- The current escrow uses a simplified finalized performance score and cumulative tiers; content registration, unique-wallet conversion semantics, and EIP-712 Web2 metric attestations remain planned.
+- Contracts are tested but undeployed; deployment addresses and on-chain activity must remain blank until a real Monad Testnet broadcast succeeds.
 - Demo reliability requires fixtures, connector preflight, deployed contracts, test funds, and a rehearsed fallback.
 
 ## 19. How future agents should use this file
