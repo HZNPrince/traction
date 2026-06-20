@@ -618,6 +618,10 @@ Implemented Blitz backend endpoints:
 - `POST /api/creatives/:id/reject` — record optional compact reason and advance decision state.
 - `PATCH /api/creatives/:id/draft` — save X copy and editable visual layers as a draft.
 - `GET /api/activity` — chronological generation/decision/publish/measure/settle activity.
+- `GET /api/connectors/x/authorize` — begin X OAuth 2.0 with PKCE at publish time.
+- `GET /api/connectors/x/callback` — validate OAuth state, exchange the code, and store encrypted tokens in an HttpOnly cookie.
+- `GET /api/connectors/x/status` — report configured/connected state without exposing tokens.
+- `POST /api/publications/x` — refresh credentials when needed, upload a live raster creative, create the X post, and persist its remote ID/URL in the process-local store.
 
 These endpoints currently use an `x-traction-owner` development ownership header with a `local-user` fallback. Replace this with authenticated workspace identity before multi-user deployment. Mutations are Zod-validated and state-checked, but storage and activity are process-local.
 
@@ -631,8 +635,6 @@ Planned endpoints:
 - `POST /api/campaigns/:id/variants` — generate structured variants.
 - `PATCH /api/variants/:id` — edit a draft and recompute normalized hash.
 - `POST /api/variants/:id/approvals` — approve an exact artifact/account scope.
-- `GET /api/connectors/:platform/authorize` — begin OAuth at publish time.
-- `GET /api/connectors/:platform/callback` — exchange authorization code.
 - `POST /api/publications` — idempotent approved publication.
 - `GET /api/campaigns/:id/metrics` — merged soft and verified observations.
 - `GET /r/:slug` — tracked redirect.
@@ -686,6 +688,7 @@ WORKFLOW_SIGNING_SECRET
 X_CLIENT_ID
 X_CLIENT_SECRET
 X_REDIRECT_URI
+X_TOKEN_ENCRYPTION_KEY
 NEYNAR_API_KEY
 FARCASTER_SIGNER_UUID
 BLUESKY_SERVICE_URL
@@ -894,7 +897,7 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 
 ### Current branch, commits, and milestone
 
-- Current branch: `codex/embedded-wallets`.
+- Current branch: `codex/x-publishing`.
 - Baseline scaffold: `4dadc55 chore(traction): scaffold Next.js application`.
 - Brand system: `6ea123b feat(brand): apply Carbon Lime system`.
 - Product DNA slice: `9c4406f feat(product-dna): add bounded website analysis flow`.
@@ -903,7 +906,8 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Typed generation backend: `30ed507 feat(backend): add typed visual generation pipeline`.
 - Blitz Mode UI: `427d753 feat(ui): build Blitz Mode campaign review`.
 - Monad contracts: `350e70b feat(contracts): add Monad performance escrow`.
-- Current milestone: local content loop, tested contracts, and user-signed Monad funding boundary.
+- Embedded wallets: `d1cee6d feat(wallet): add user-signed Monad campaign funding`.
+- Current milestone: local content loop, tested contracts, user-signed Monad funding, and X OAuth publishing boundary.
 
 ### Completed work
 
@@ -922,18 +926,22 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Stable one-at-a-time Blitz review with local/live provider labeling, optional rejection reason, visible icon controls, and keyboard shortcuts.
 - Inline composer for X copy, headline, subhead, CTA, layout, and source-image selection with responsive creative preview.
 - Chronological activity view and honest placeholders for impressions, projected earnings, and settled earnings.
-- Draft save feedback and a disabled, explicitly non-published X boundary.
+- Draft save feedback and an explicitly non-published local/mock boundary.
 - ESLint, TypeScript, 23 tests, production build, and desktop/mobile browser verification pass.
 - Foundry package with MockUSDC, authorized/finalized performance oracle, atomically funded campaign factory, capped tier escrow, and reinvestment-limited treasury.
 - Eleven passing Solidity unit/fuzz tests, including 256-run tier-boundary fuzzing.
 - Monad Testnet deployment script and README with chain `10143`; no deployment has been claimed.
 - Conditional Privy authentication and embedded EVM wallet creation on Monad Testnet.
 - Explicit two-signature mUSDC allowance and campaign-factory funding flow with balance and explorer states.
+- X OAuth 2.0 Authorization Code with PKCE, state validation, encrypted HttpOnly token storage, refresh-token support, and popup completion messaging.
+- X requests `tweet.read`, `tweet.write`, `users.read`, and `offline.access`; the latter is required because Traction refreshes the short-lived user access token. The local callback is `http://127.0.0.1:3000/api/connectors/x/callback` and must exactly match the X developer-app allowlist. Do not substitute `localhost`.
+- Real X image upload and post creation through the X API, with remote post ID/URL recorded in creative state and Activity.
+- X publishing remains disabled until credentials exist and refuses deterministic local SVG mock assets instead of representing them as live posts.
 
 ### Immediate next steps
 
 1. Deploy and verify contracts from a disposable funded Monad Testnet deployer, then configure the four public addresses.
-2. Add X OAuth/publishing only when credentials exist; preserve the honest disabled boundary otherwise.
+2. Configure X OAuth credentials and verify one real post; the adapter is implemented but no live post is claimed without credentials.
 3. Replace process-local storage and development owner headers with authenticated durable persistence before multi-user deployment.
 4. Recompute edited-content hashes server-side and bind the exact approved artifact into campaign terms.
 6. Add tracked links and a minimal Monad testnet conversion page, then extend the oracle/registry model beyond the simplified tier score.
@@ -945,9 +953,9 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - DNS rebinding is not fully closed until outbound connections are IP-pinned or routed through a controlled egress layer.
 - Heuristic extraction is noisy on navigation-heavy pages; evidence spans, confidence, user corrections, and model-assisted synthesis are needed.
 - Product DNA and agent state use process-local storage and are not durable.
-- Exact edited-artifact approval and publish authorization are not implemented.
+- Exact edited-artifact approval is not yet bound into campaign terms; publish authorization is implemented through X user OAuth.
 - The image provider boundary is decided for MVP; the durable workflow engine remains undecided.
-- MVP connector depends on timely credentials; decide X versus Farcaster/Neynar versus Bluesky early.
+- The X connector depends on an approved developer app, API credits, and a redirect URI that exactly matches `X_REDIRECT_URI`.
 - Web2 metric access and semantics vary by platform and may change.
 - Unique wallets do not eliminate Sybil behavior.
 - Performance economics, soft-metric cap, conversion rate, and milestone values need simulation.

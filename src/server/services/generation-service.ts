@@ -265,6 +265,50 @@ export class GenerationService {
     return this.store.getActivity(ownerId);
   }
 
+  beginPublishing(id: string, ownerId: string) {
+    const creative = this.requireCreative(id, ownerId);
+    assertCreativeTransition(creative.status, "PUBLISHING");
+    const updated = generatedCreativeSchema.parse({
+      ...creative,
+      status: "PUBLISHING",
+      updatedAt: now(),
+    });
+    this.store.saveCreative(updated);
+    return updated;
+  }
+
+  completePublishing(
+    id: string,
+    ownerId: string,
+    publication: GeneratedCreative["publication"],
+  ) {
+    const creative = this.requireCreative(id, ownerId);
+    assertCreativeTransition(creative.status, "PUBLISHED");
+    const updated = generatedCreativeSchema.parse({
+      ...creative,
+      status: "PUBLISHED",
+      publication,
+      updatedAt: now(),
+    });
+    this.store.saveCreative(updated);
+    this.store.addActivity(
+      event(ownerId, id, "CREATIVE_PUBLISHED", updated.angleTitle),
+    );
+    return updated;
+  }
+
+  failPublishing(id: string, ownerId: string) {
+    const creative = this.requireCreative(id, ownerId);
+    if (creative.status !== "PUBLISHING") return creative;
+    const updated = generatedCreativeSchema.parse({
+      ...creative,
+      status: "DRAFT",
+      updatedAt: now(),
+    });
+    this.store.saveCreative(updated);
+    return updated;
+  }
+
   private requireCreative(id: string, ownerId: string) {
     const creative = this.store.getCreative(id, ownerId);
     if (!creative) throw new Error("Creative not found.");

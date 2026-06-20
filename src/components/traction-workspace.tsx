@@ -9,7 +9,6 @@ import {
   Check,
   RotateCcw,
   Save,
-  Send,
   Sparkles,
   X,
 } from "lucide-react";
@@ -22,6 +21,7 @@ import type {
 } from "@/server/domain/generation";
 import type { ProductDnaRecord } from "@/server/domain/product-dna";
 import { WalletPanel } from "@/components/wallet-panel";
+import { XPublishPanel } from "@/components/x-publish-panel";
 
 type View =
   | "input"
@@ -883,19 +883,7 @@ function Composer({
             >
               {saved ? "Draft saved." : "Edits stay local until you save."}
             </p>
-            <button
-              type="button"
-              disabled
-              title="X credentials are not configured yet."
-              className="flex min-h-11 cursor-not-allowed items-center justify-center gap-2 bg-primary px-4 text-sm font-semibold text-primary-foreground opacity-50"
-            >
-              <Send className="size-4" aria-hidden />
-              Connect X / Publish
-            </button>
-            <p className="text-xs leading-5 text-muted-foreground">
-              Publishing unlocks only after X OAuth is configured. This draft is
-              not a published post.
-            </p>
+            <XPublishPanel creative={creative} />
           </div>
         </fieldset>
       </div>
