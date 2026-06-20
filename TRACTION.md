@@ -4,8 +4,8 @@
 
 - **Status:** Living source of truth for product, architecture, UX, security boundaries, and delivery scope.
 - **Last updated:** 2026-06-20.
-- **Repository state described:** branch `codex/secure-monad-deployment`, based on operator-runbook commit `92cfd98` plus the pending encrypted-keystore deployment unit.
-- **Current milestone:** local Blitz loop, live provider adapters, user-controlled Monad funding, signed attribution, wallet-unique conversion registry, and tested settlement boundary implemented; external credentials and a real testnet deployment remain required.
+- **Repository state described:** branch `codex/ingestion-resilience`, based on `17d2ec7`, with the resilient ingestion and automatic analysis-job unit in progress.
+- **Current milestone:** make URL ingestion degrade gracefully, use evidence-bound text intelligence, and automatically reach a useful creative stack before the Vibiz-like light UX reset.
 - **Related local documentation:** [SETUP.md](./SETUP.md), [brand.md](./brand.md), [contracts/README.md](./contracts/README.md), [README.md](./README.md).
 
 This document distinguishes **current implementation** from **planned architecture**. A statement under a “Planned” heading is not a claim that the code exists.
@@ -284,7 +284,7 @@ flowchart LR
 
 ## 8. Website ingestion and SSRF limits
 
-Current implementation is in [src/lib/ingestion.ts](./src/lib/ingestion.ts).
+Current implementation is in [src/lib/ingestion.ts](./src/lib/ingestion.ts). It bounded-reads oversized responses instead of rejecting them, marks partial/truncated sources, uses browser-like request headers, checks every redirect, and crawls a small same-origin set of discovered and conventional product, feature, pricing, solution, use-case, and about pages within per-page and total time budgets. Restricted or JS-heavy shells return honest partial evidence rather than a fabricated complete profile.
 
 ### Current controls
 
@@ -332,7 +332,9 @@ interface ImageGenerationProvider {
 
 The hackathon live adapter uses Cloudflare Workers AI model `@cf/black-forest-labs/flux-1-schnell`. Credentials come only from environment variables. Store the full derived prompt, model, provider, seed/options, source asset references, timestamps, ownership metadata, and returned media metadata. Keep the interface swappable.
 
-The deterministic local provider must run without credentials and must be clearly labeled **LOCAL MOCK** in the UI. It may generate SVG/HTML-rendered campaign creatives from Product DNA and known templates. It must never imply that Cloudflare, X publishing, or Monad settlement succeeded.
+The deterministic local provider must run without credentials and must be clearly labeled **Preview mode** in the UI. It may generate light SVG/HTML-rendered campaign creatives from the actual extracted Product DNA and known templates. It must never imply that Cloudflare, X publishing, or Monad settlement succeeded.
+
+Text intelligence uses the swappable `TextIntelligenceProvider` boundary. When configured, Cloudflare Workers AI uses `CF_TEXT_MODEL` (default `@cf/meta/llama-3.1-8b-instruct-fast`) with JSON schema output, bounded cleaned evidence, Zod validation, and one repair attempt. Without credentials, the deterministic evidence parser remains active and must surface unknowns rather than inventing generic campaign claims.
 
 Use FLUX.1-schnell for the hackathon path. Do not silently substitute FLUX.1-dev; its licensing is unsuitable for the intended commercial path.
 
@@ -382,7 +384,7 @@ type ContentVariant = {
 
 [src/server/services/generation-service.ts](./src/server/services/generation-service.ts) derives three to six evidence-bound visual prompts without a user prompt and records generation inputs, provider/model/mode, seed/options, source assets, media metadata, layers, X copy, hashes, ownership, timestamps, and decision state. [src/server/providers/image-generation.ts](./src/server/providers/image-generation.ts) implements the Cloudflare Workers AI and deterministic local adapters.
 
-[src/components/traction-workspace.tsx](./src/components/traction-workspace.tsx) now consumes the typed APIs through the canonical Blitz flow: review Product DNA, generate four campaigns, inspect one stable full-size candidate, reject with an optional reason or approve into the composer, edit X copy and creative layers, save a draft, and inspect chronological activity. Arrow-key decisions supplement visible controls. Local outputs are labeled `LOCAL MOCK`, and Connect X / Publish remains disabled with explicit copy until a real connector exists. Storage remains process-local and publishing is not implemented.
+[src/server/services/analysis-service.ts](./src/server/services/analysis-service.ts) owns the real asynchronous URL-to-stack job states (`QUEUED`, `FETCHING`, `ENRICHING`, `GENERATING`, `READY`, `PARTIAL`, `FAILED`). `POST /api/analysis/jobs` returns immediately and schedules bounded analysis plus four evidence-bound creatives; `GET /api/analysis/jobs/:id` exposes actual server state. Product DNA review is optional in the corrected UX and generation begins automatically.
 
 ## 10. Social connectors
 
@@ -607,7 +609,10 @@ EIP-7702 is optional and not required for the first slice or hackathon MVP. Cons
 
 ### Proposed API endpoints
 
-Current endpoint:
+Current endpoints include:
+
+- `POST /api/analysis/jobs` — create an asynchronous URL-to-creative-stack job.
+- `GET /api/analysis/jobs/:id` — read real analysis, partial warnings, Product DNA, and generated creatives.
 
 - `POST /api/analyze` — synchronous bounded analysis returning legacy and canonical Product DNA.
 
@@ -680,6 +685,8 @@ OBJECT_STORAGE_BUCKET
 OBJECT_STORAGE_ACCESS_KEY_ID
 OBJECT_STORAGE_SECRET_ACCESS_KEY
 MODEL_PROVIDER_API_KEY
+TEXT_INTELLIGENCE_PROVIDER
+CF_TEXT_MODEL
 MODEL_NAME
 MODEL_MAX_DAILY_SPEND
 CF_ACCOUNT_ID
@@ -901,7 +908,7 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 
 ### Current branch, commits, and milestone
 
-- Current branch: `codex/secure-monad-deployment`.
+- Current branch: `codex/ingestion-resilience`.
 - Baseline scaffold: `4dadc55 chore(traction): scaffold Next.js application`.
 - Brand system: `6ea123b feat(brand): apply Carbon Lime system`.
 - Product DNA slice: `9c4406f feat(product-dna): add bounded website analysis flow`.
@@ -923,6 +930,9 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Product metadata and brand guidance.
 - Quiet URL-first responsive interface.
 - Server-side bounded public website ingestion with private/reserved network rejection.
+- Graceful bounded reads for oversized responses, partial-result warnings, browser-like headers, safe redirect validation, and high-signal same-origin crawling.
+- Cloudflare JSON-schema text intelligence plus a deterministic evidence-grounded fallback.
+- Real server-side asynchronous analysis states that automatically continue into four generated campaigns.
 - Deterministic extraction of core commercial Product DNA fields.
 - Progressive analysis screen with discovery counts, error recovery, and source-aware evidence.
 - Product DNA review and editable, evidence-backed opportunity preparation.
@@ -953,13 +963,12 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 
 ### Immediate next steps
 
-1. Faucet-fund the encrypted testnet deployer, broadcast and verify the already-successful deployment simulation, then configure the five public addresses.
-2. Configure X OAuth credentials and verify one real post; the adapter is implemented but no live post is claimed without credentials.
-3. Replace development owner headers and local JSON persistence with authenticated transactional storage before multi-user deployment.
-4. Bind the exact server-recomputed artifact hash into deployed campaign terms.
-6. Add a minimal Monad testnet conversion page, then extend the oracle/registry model beyond the simplified tier score.
-7. Add real metric snapshots, projected earnings, and settled earnings to Activity.
-8. Deploy only after a reviewed simulation succeeds; then record verified addresses and explorer links.
+1. Replace the current terminal-style workspace with the light, calm automatic home → analysis → Blitz flow; make Brand Profile optional and Activity chronological.
+2. Verify oversized and sparse public sites manually, including `netflix.com` and `aegisalert.xyz` when their networks permit crawling.
+3. Faucet-fund the encrypted testnet deployer, broadcast and verify the already-successful deployment simulation, then configure the five public addresses.
+4. Configure X OAuth credentials and verify one real post; the adapter is implemented but no live post is claimed without credentials.
+5. Replace development owner headers and local JSON persistence with authenticated transactional storage before multi-user deployment.
+6. Bind the exact server-recomputed artifact hash into deployed campaign terms and add the minimal Monad conversion page.
 
 Exact operator setup and credential ownership are documented in [SETUP.md](./SETUP.md).
 

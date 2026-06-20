@@ -61,26 +61,43 @@ function event(
 }
 
 function angleInputs(dna: ProductDnaRecord, count: number) {
-  const fallback = [
+  type AngleInput = { id: string; title: string; description: string; evidence: string };
+  const fallback: AngleInput[] = [];
+  if (dna.benefits[0]) fallback.push(
     {
       id: "outcome",
-      title: `${dna.identity.name}, in one outcome`,
-      description: dna.benefits[0]?.value ?? dna.identity.description,
-      evidence: dna.benefits[0]?.value ?? dna.identity.description,
+      title: dna.benefits[0].value,
+      description: `Lead with the verified customer outcome for ${dna.identity.name}.`,
+      evidence: dna.benefits[0].value,
     },
-    {
+  );
+  if (dna.features[0]) fallback.push({
       id: "mechanism",
-      title: "Show the mechanism",
-      description: dna.features[0]?.value ?? "Explain how the product works.",
-      evidence: dna.features[0]?.value ?? dna.identity.description,
-    },
-    {
+      title: dna.features[0].value,
+      description: `Make this ${dna.identity.name} capability tangible.`,
+      evidence: dna.features[0].value,
+    });
+  if (dna.audiences[0]) fallback.push({
       id: "audience",
-      title: "Call in the right user",
-      description: dna.audiences[0]?.value ?? "Make the intended audience explicit.",
-      evidence: dna.audiences[0]?.value ?? dna.identity.description,
-    },
-  ];
+      title: `Built for ${dna.audiences[0].value}`,
+      description: `Use the audience language found on ${dna.identity.domain}.`,
+      evidence: dna.audiences[0].value,
+    });
+  if (dna.products[0]?.description) fallback.push({
+      id: "product",
+      title: dna.products[0].name,
+      description: dna.products[0].description,
+      evidence: dna.products[0].description,
+    });
+  if (dna.identity.description) fallback.push({
+      id: "positioning",
+      title: dna.identity.name,
+      description: dna.identity.description,
+      evidence: dna.identity.description,
+    });
+  if (!fallback.length) {
+    throw new Error("The site did not provide enough verified evidence to create campaigns.");
+  }
   const source = dna.campaignAngles.length ? dna.campaignAngles : fallback;
   return Array.from({ length: count }, (_, index) => source[index % source.length]);
 }
@@ -108,7 +125,7 @@ export class GenerationService {
         `Create a premium 16:9 product campaign image for ${dna.identity.name}.`,
         `Campaign angle: ${angle.title}.`,
         `Evidence-backed message: ${angle.evidence}.`,
-        "Minimal AI/tech art direction, strong typographic hierarchy, neutral carbon background, decisive lime accent.",
+        "Clean editorial product art direction, off-white canvas, strong readable hierarchy, dark ink text, restrained lime accent.",
         "Do not add unsupported numbers, testimonials, logos, or claims.",
       ].join(" "),
     );

@@ -40,6 +40,12 @@ export type ProductDna = {
   }[];
   sourcePages: string[];
   extractedAt: string;
+  analysis?: {
+    partial: boolean;
+    warnings: string[];
+    pagesAttempted: number;
+    pagesRead: number;
+  };
 };
 
 export type AnalysisResponse =

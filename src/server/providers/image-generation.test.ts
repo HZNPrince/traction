@@ -28,7 +28,7 @@ describe("image generation providers", () => {
     expect(first.providerMode).toBe("local");
     expect(
       Buffer.from(first.imageDataUrl.split(",")[1], "base64").toString(),
-    ).toContain("LOCAL MOCK");
+    ).toContain("PREVIEW MODE");
   });
 
   it("falls back locally when credentials are absent", () => {

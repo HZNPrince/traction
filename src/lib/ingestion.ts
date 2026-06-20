@@ -5,11 +5,14 @@ import {
   assertPublicWebsiteUrl,
   normalizeWebsiteUrl,
 } from "@/server/security/url-safety";
+import { createTextIntelligenceProvider } from "@/server/providers/text-intelligence";
 
 const MAX_PAGES = 4;
 const MAX_BYTES = 1_500_000;
 const FETCH_TIMEOUT_MS = 8_000;
-const SIGNAL_PATHS = /\b(product|pricing|features|solutions|about|customers|blog|launch|shop)\b/i;
+const TOTAL_TIMEOUT_MS = 22_000;
+const SIGNAL_PATHS = /\b(product|products|pricing|features|solutions|use-cases|about|customers|blog|launch|shop)\b/i;
+const CONVENTIONAL_PATHS = ["/product", "/products", "/features", "/pricing", "/solutions", "/use-cases", "/about"];
 
 type Page = {
   url: string;
@@ -17,6 +20,13 @@ type Page = {
   title: string;
   description: string;
   text: string;
+  truncated: boolean;
+};
+
+type IngestionDependencies = {
+  fetchImpl?: typeof fetch;
+  resolver?: import("@/server/security/url-safety").HostResolver;
+  now?: () => number;
 };
 
 function decodeEntities(value: string) {
@@ -96,19 +106,24 @@ function evidence(pages: Page[], pattern: RegExp, limit: number): EvidenceItem[]
   );
 }
 
-async function readBody(response: Response) {
+export async function readBoundedBody(response: Response, maxBytes = MAX_BYTES) {
   const reader = response.body?.getReader();
-  if (!reader) return "";
+  if (!reader) return { html: "", truncated: false };
   const chunks: Uint8Array[] = [];
   let total = 0;
+  let truncated = false;
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    total += value.byteLength;
-    if (total > MAX_BYTES) {
+    const remaining = maxBytes - total;
+    if (value.byteLength > remaining) {
+      if (remaining > 0) chunks.push(value.subarray(0, remaining));
+      total = maxBytes;
+      truncated = true;
       await reader.cancel();
-      throw new Error("This page is too large to analyze safely.");
+      break;
     }
+    total += value.byteLength;
     chunks.push(value);
   }
   const bytes = new Uint8Array(total);
@@ -117,19 +132,21 @@ async function readBody(response: Response) {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return new TextDecoder().decode(bytes);
+  return { html: new TextDecoder().decode(bytes), truncated };
 }
 
-async function fetchHtml(initialUrl: URL) {
+async function fetchHtml(initialUrl: URL, dependencies: IngestionDependencies = {}) {
+  const fetchImpl = dependencies.fetchImpl ?? fetch;
   let current = initialUrl;
   for (let redirects = 0; redirects <= 2; redirects += 1) {
-    await assertPublicWebsiteUrl(current);
-    const response = await fetch(current, {
+    await assertPublicWebsiteUrl(current, dependencies.resolver);
+    const response = await fetchImpl(current, {
       redirect: "manual",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       headers: {
-        accept: "text/html,application/xhtml+xml",
-        "user-agent": "TractionProductDNA/0.1 (+https://traction.build)",
+        accept: "text/html,application/xhtml+xml;q=0.9,application/json;q=0.5,*/*;q=0.1",
+        "accept-language": "en-US,en;q=0.9",
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 TractionBot/1.0",
       },
       cache: "no-store",
     });
@@ -139,7 +156,7 @@ async function fetchHtml(initialUrl: URL) {
       current = new URL(location, current);
       continue;
     }
-    if (!response.ok) {
+    if (!response.ok && ![401, 403, 429].includes(response.status)) {
       throw new Error(`The website returned ${response.status}. Try another public page.`);
     }
     const contentType = response.headers.get("content-type") ?? "";
@@ -147,13 +164,18 @@ async function fetchHtml(initialUrl: URL) {
       throw new Error("That URL does not return a web page.");
     }
     const declaredLength = Number(response.headers.get("content-length") ?? 0);
-    if (declaredLength > MAX_BYTES) throw new Error("This page is too large to analyze safely.");
-    return { html: await readBody(response), finalUrl: current.href };
+    const bounded = await readBoundedBody(response);
+    return {
+      ...bounded,
+      truncated: bounded.truncated || declaredLength > MAX_BYTES,
+      restricted: !response.ok,
+      finalUrl: current.href,
+    };
   }
   throw new Error("The website redirected too many times.");
 }
 
-function pageFromHtml(url: string, html: string): Page {
+function pageFromHtml(url: string, html: string, truncated = false): Page {
   const title =
     meta(html, "og:title") || clean(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "");
   const description =
@@ -161,7 +183,7 @@ function pageFromHtml(url: string, html: string): Page {
   const withoutNoise = html
     .replace(/<(script|style|noscript|svg)[^>]*>[\s\S]*?<\/\1>/gi, " ")
     .replace(/<!--([\s\S]*?)-->/g, " ");
-  return { url, html, title, description, text: clean(withoutNoise).slice(0, 80_000) };
+  return { url, html, title, description, text: clean(withoutNoise).slice(0, 100_000), truncated };
 }
 
 function highSignalLinks(page: Page) {
@@ -174,6 +196,18 @@ function highSignalLinks(page: Page) {
         const url = new URL(href);
         return url.origin === origin && SIGNAL_PATHS.test(url.pathname);
       }),
+    (href) => href,
+    MAX_PAGES - 1,
+  );
+}
+
+function crawlCandidates(page: Page) {
+  const root = new URL(page.url);
+  return unique(
+    [
+      ...highSignalLinks(page),
+      ...CONVENTIONAL_PATHS.map((path) => new URL(path, root.origin).href),
+    ],
     (href) => href,
     MAX_PAGES - 1,
   );
@@ -231,10 +265,32 @@ function imagesFromPages(pages: Page[]) {
         .filter(Boolean)
         .map((url) => ({ url: toAbsolute(url, page.url), alt: page.title || "Product preview" }));
       const images = (page.html.match(/<img\b[^>]*>/gi) ?? []).map((tag) => ({
-        url: toAbsolute(attr(tag, "src") || attr(tag, "data-src"), page.url),
+        url: toAbsolute(
+          attr(tag, "src")
+            || attr(tag, "data-src")
+            || attr(tag, "srcset").split(",")[0]?.trim().split(/\s+/)[0]
+            || attr(tag, "data-srcset").split(",")[0]?.trim().split(/\s+/)[0],
+          page.url,
+        ),
         alt: clean(attr(tag, "alt")) || "Website image",
       }));
-      return [...social, ...images];
+      const icons = (page.html.match(/<link\b[^>]*rel=["'][^"']*(?:icon|apple-touch-icon)[^"']*["'][^>]*>/gi) ?? [])
+        .map((tag) => ({ url: toAbsolute(attr(tag, "href"), page.url), alt: "Brand icon" }));
+      const structuredImages: Array<{ url: string; alt: string }> = [];
+      for (const block of jsonLd(page.html)) {
+        walkJson(block, (record) => {
+          const candidates = [record.image, record.logo].flatMap((value) => Array.isArray(value) ? value : [value]);
+          for (const candidate of candidates) {
+            const raw = typeof candidate === "string"
+              ? candidate
+              : candidate && typeof candidate === "object"
+                ? String((candidate as Record<string, unknown>).url ?? (candidate as Record<string, unknown>).contentUrl ?? "")
+                : "";
+            if (raw) structuredImages.push({ url: toAbsolute(raw, page.url), alt: clean(String(record.name ?? "Product image")) });
+          }
+        });
+      }
+      return [...social, ...structuredImages, ...images, ...icons];
     }).filter((image) => image.url && !image.url.startsWith("data:")),
     (item) => item.url,
     10,
@@ -268,61 +324,97 @@ function inferOpportunities(input: {
   pricing: EvidenceItem[];
   offers: EvidenceItem[];
   content: EvidenceItem[];
+  audiences: EvidenceItem[];
+  description: string;
+  ctas: EvidenceItem[];
 }) {
   const product = input.products[0]?.name ?? input.name;
-  const feature = input.features[0]?.value ?? `What makes ${product} different`;
-  const benefit = input.benefits[0]?.value ?? `The outcome ${product} is built to deliver`;
-  const price = input.pricing[0]?.value ?? "The product's pricing and value exchange";
-  const offer = input.offers[0]?.value;
-  const content = input.content[0]?.value;
-  return [
-    {
-      id: "announce-product",
-      title: `Announce ${product}`,
-      description: "Lead with the sharpest customer outcome, then prove it with one concrete product detail.",
-      format: "Launch post + X thread",
-      evidence: benefit,
-    },
-    {
-      id: "feature-thread",
-      title: "Turn a feature into a thread",
-      description: "Translate one product capability into the problem, mechanism, and payoff.",
-      format: "5-post X thread",
-      evidence: feature,
-    },
-    {
-      id: offer ? "current-offer" : "explain-pricing",
-      title: offer ? "Promote the current offer" : "Explain the pricing",
-      description: "Make the commercial decision legible without overclaiming or manufactured urgency.",
-      format: "Single post + reply",
-      evidence: offer ?? price,
-    },
-    {
-      id: content ? "repurpose-content" : "founder-story",
-      title: content ? "Repurpose existing content" : "Tell the founder story",
-      description: content
-        ? "Extract one useful argument and adapt it into platform-native content."
-        : "Build a credible narrative around why this product needed to exist.",
-      format: "Narrative post",
-      evidence: content ?? input.name,
-    },
-  ];
+  const candidates: ProductDna["opportunities"] = [];
+  if (input.benefits[0]) candidates.push({
+      id: "customer-outcome",
+      title: `${product}: lead with the outcome`,
+      description: "Turn the strongest observed customer outcome into a concise visual launch.",
+      format: "Visual post",
+      evidence: input.benefits[0].value,
+    });
+  if (input.features[0]) candidates.push({
+      id: "product-mechanism",
+      title: `Show how ${product} works`,
+      description: "Explain one observed capability without adding unsupported claims.",
+      format: "Visual explainer",
+      evidence: input.features[0].value,
+    });
+  if (input.audiences[0]) candidates.push({
+      id: "audience-callout",
+      title: `For ${input.audiences[0].value.slice(0, 54)}`,
+      description: "Use the audience language already present on the site.",
+      format: "Audience post",
+      evidence: input.audiences[0].value,
+    });
+  if (input.offers[0] || input.pricing[0]) candidates.push({
+      id: input.offers[0] ? "current-offer" : "pricing-proof",
+      title: input.offers[0] ? `Share ${product}'s current offer` : `Make ${product}'s pricing clear`,
+      description: "Present only the commercial terms found in the source evidence.",
+      format: "Offer card",
+      evidence: (input.offers[0] ?? input.pricing[0]).value,
+    });
+  if (input.content[0]) candidates.push({
+      id: "repurpose-content",
+      title: `Repurpose ${input.content[0].value.slice(0, 60)}`,
+      description: "Adapt an existing source page into a platform-native visual.",
+      format: "Content remix",
+      evidence: input.content[0].value,
+    });
+  if (input.description) candidates.push({
+      id: "positioning",
+      title: `What ${product} is built for`,
+      description: "Use the site's own positioning as the campaign anchor.",
+      format: "Positioning card",
+      evidence: input.description,
+    });
+  if (input.ctas[0]) candidates.push({
+      id: "action",
+      title: `${product}: ${input.ctas[0].value}`,
+      description: "Pair the site's real call to action with its clearest product message.",
+      format: "Action card",
+      evidence: input.ctas[0].value,
+    });
+  return unique(candidates, (item) => item.id, 4);
 }
 
-export async function analyzeWebsite(rawUrl: string): Promise<ProductDna> {
+export async function analyzeWebsite(
+  rawUrl: string,
+  dependencies: IngestionDependencies = {},
+): Promise<ProductDna> {
+  const now = dependencies.now ?? Date.now;
+  const deadline = now() + TOTAL_TIMEOUT_MS;
   const initial = normalizeWebsiteUrl(rawUrl);
-  const rootResponse = await fetchHtml(initial);
-  const root = pageFromHtml(rootResponse.finalUrl, rootResponse.html);
-  const childPages = await Promise.allSettled(
-    highSignalLinks(root).map(async (href) => {
-      const response = await fetchHtml(new URL(href));
-      return pageFromHtml(response.finalUrl, response.html);
-    }),
-  );
-  const pages = [
-    root,
-    ...childPages.flatMap((result) => result.status === "fulfilled" ? [result.value] : []),
-  ];
+  const warnings: string[] = [];
+  let root: Page;
+  try {
+    const rootResponse = await fetchHtml(initial, dependencies);
+    root = pageFromHtml(rootResponse.finalUrl, rootResponse.html, rootResponse.truncated);
+    if (rootResponse.truncated) warnings.push("Homepage was larger than the safe read limit; usable evidence was extracted from a bounded prefix.");
+    if (rootResponse.restricted) warnings.push("The site restricted automated access; the profile uses its safely available public shell.");
+  } catch (error) {
+    warnings.push(error instanceof Error ? error.message : "The homepage could not be read.");
+    root = pageFromHtml(initial.href, `<title>${initial.hostname}</title>`, false);
+  }
+  const pages = [root];
+  const candidates = crawlCandidates(root);
+  for (const href of candidates) {
+    if (now() >= deadline) {
+      warnings.push("The analysis time budget ended before every candidate page was read.");
+      break;
+    }
+    try {
+      const response = await fetchHtml(new URL(href), dependencies);
+      pages.push(pageFromHtml(response.finalUrl, response.html, response.truncated));
+      if (response.truncated) warnings.push(`${new URL(response.finalUrl).pathname} was partially read.`);
+    } catch {
+      // Child-page failures are expected on guessed paths and never fail the profile.
+    }
+  }
   const structured = pages.flatMap((page) => jsonLd(page.html));
   let organizationName = "";
   let structuredLogo = "";
@@ -340,9 +432,9 @@ export async function analyzeWebsite(rawUrl: string): Promise<ProductDna> {
   if (!products.length) {
     products.push({ name, description: root.description || undefined });
   }
-  const features = evidence(pages, /\b(feature|include|built|integrat|automat|track|connect|support|create|publish)\w*\b/i, 8);
-  const benefits = evidence(pages, /\b(save|grow|increase|improve|faster|easier|without|so you can|help\w*|reduce|more)\b/i, 8);
-  const audiences = evidence(pages, /\b(for (?:teams|founders|creators|developers|marketers|businesses|brands|agencies|you)|built for|designed for|whether you)\b/i, 6);
+  const features = evidence(pages, /\b(feature|include|built|integrat|automat|track|connect|support|create|publish|detect|monitor|protect|manage|alert|platform|tool)\w*\b/i, 8);
+  const benefits = evidence(pages, /\b(save|grow|increase|improve|faster|easier|without|so you can|help\w*|reduce|more|secure|protect|prevent|confidence|visibility|control)\w*\b/i, 8);
+  const audiences = evidence(pages, /\b(for (?:teams|founders|creators|developers|marketers|businesses|brands|agencies|you|families|parents|enterprises|security teams)|built for|designed for|whether you|teams? who|companies? that)\b/i, 6);
   const pricing = evidence(pages, /(?:[$€£]\s?\d+|\d+\s?(?:usd|usdc)|per month|\/month|pricing|free plan|annual)/i, 6);
   const painPoints = evidence(pages, /\b(problem|struggl|manual|waste|slow|difficult|fragment|expensive|overwhelm|without)\w*\b/i, 6);
   const differentiators = evidence(pages, /\b(unlike|only|unique|first|instead|different|open source|proprietary|native)\b/i, 6);
@@ -370,9 +462,12 @@ export async function analyzeWebsite(rawUrl: string): Promise<ProductDna> {
     pricing,
     offers,
     content: existingContent,
+    audiences,
+    description: root.description || products[0]?.description || "",
+    ctas: callsToAction,
   });
 
-  return {
+  const productDna: ProductDna = {
     identity: {
       name,
       description: root.description || products[0]?.description || `Product DNA extracted from ${initial.hostname}.`,
@@ -396,5 +491,30 @@ export async function analyzeWebsite(rawUrl: string): Promise<ProductDna> {
     opportunities,
     sourcePages: pages.map((page) => page.url),
     extractedAt: new Date().toISOString(),
+    analysis: {
+      partial: warnings.length > 0 || pages.some((page) => page.truncated),
+      warnings: unique(warnings, (warning) => warning, 8),
+      pagesAttempted: 1 + candidates.length,
+      pagesRead: pages.length,
+    },
   };
+  try {
+    return await createTextIntelligenceProvider().enhance({
+      productDna,
+      cleanedEvidence: pages
+        .map((page) => `[${sourceLabel(page)} | ${page.url}]\n${page.title}\n${page.description}\n${page.text}`)
+        .join("\n\n")
+        .slice(0, 30_000),
+    });
+  } catch (error) {
+    productDna.analysis = {
+      ...productDna.analysis!,
+      partial: true,
+      warnings: [
+        ...productDna.analysis!.warnings,
+        error instanceof Error ? `Text intelligence unavailable: ${error.message}` : "Text intelligence unavailable.",
+      ],
+    };
+    return productDna;
+  }
 }

@@ -64,16 +64,16 @@ export class DeterministicLocalImageProvider
 implements ImageGenerationProvider {
   readonly name = "local-deterministic";
   readonly mode = "local" as const;
-  readonly model = "traction-carbon-lime-svg-v1";
+  readonly model = "traction-light-preview-svg-v2";
 
   async generate(input: ImageGenerationInput): Promise<ImageGenerationOutput> {
     const primary = input.colors[0] ?? "#C7E85B";
-    const background = input.colors[1] ?? "#10110D";
+    const background = "#F6F6F1";
     const headlineLines = wrap(input.headline);
     const headline = headlineLines
       .map(
         (line, index) =>
-          `<text x="72" y="${176 + index * 64}" fill="#F3F5EC" font-family="Arial, sans-serif" font-size="56" font-weight="700">${escapeXml(line)}</text>`,
+          `<text x="76" y="${194 + index * 64}" fill="#171914" font-family="Arial, sans-serif" font-size="56" font-weight="700">${escapeXml(line)}</text>`,
       )
       .join("");
     const signature = createHash("sha256")
@@ -82,14 +82,15 @@ implements ImageGenerationProvider {
       .slice(0, 12);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${input.width}" height="${input.height}" viewBox="0 0 ${input.width} ${input.height}">
 <rect width="100%" height="100%" fill="${background}"/>
-<rect x="32" y="32" width="${input.width - 64}" height="${input.height - 64}" rx="8" fill="none" stroke="#344018" stroke-width="2"/>
-<circle cx="${input.width - 122}" cy="118" r="48" fill="${primary}"/>
-<text x="72" y="92" fill="${primary}" font-size="22" font-family="monospace">TRACTION / LOCAL MOCK</text>
+<rect x="24" y="24" width="${input.width - 48}" height="${input.height - 48}" rx="8" fill="#FFFFFF" stroke="#D9DDD4"/>
+<rect x="76" y="74" width="92" height="8" rx="4" fill="${primary}"/>
+<text x="76" y="122" fill="#6B7067" font-size="18" font-family="Arial, sans-serif" letter-spacing="1">PREVIEW MODE</text>
+<circle cx="${input.width - 132}" cy="126" r="44" fill="${primary}" opacity="0.82"/>
 ${headline}
-<text x="72" y="${390 + Math.max(0, headlineLines.length - 1) * 36}" fill="#B8BDAE" font-family="Arial, sans-serif" font-size="28">${escapeXml(input.subhead.slice(0, 92))}</text>
-<rect x="72" y="${input.height - 128}" width="210" height="54" rx="6" fill="${primary}"/>
-<text x="94" y="${input.height - 92}" fill="#10110D" font-family="Arial, sans-serif" font-size="22" font-weight="700">${escapeXml(input.cta)}</text>
-<text x="${input.width - 230}" y="${input.height - 88}" fill="#737968" font-size="16" font-family="monospace">${signature}</text>
+<text x="76" y="${400 + Math.max(0, headlineLines.length - 1) * 36}" fill="#62675F" font-family="Arial, sans-serif" font-size="27">${escapeXml(input.subhead.slice(0, 92))}</text>
+<rect x="76" y="${input.height - 124}" width="210" height="52" rx="6" fill="#171914"/>
+<text x="98" y="${input.height - 90}" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="21" font-weight="700">${escapeXml(input.cta)}</text>
+<text x="${input.width - 230}" y="${input.height - 84}" fill="#9A9F96" font-size="15" font-family="Arial, sans-serif">${signature}</text>
 </svg>`;
     const imageDataUrl = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
     return {
