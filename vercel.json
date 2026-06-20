@@ -1,0 +1,16 @@
+{
+  "buildCommand": "npm run build",
+  "devCommand": "npm run dev",
+  "installCommand": "npm install",
+  "env": [
+    "FIRECRAWL_API_KEY",
+    "CF_ACCOUNT_ID",
+    "CLOUDFLARE_AI_API_TOKEN",
+    "CF_TEXT_MODEL",
+    "TEXT_INTELLIGENCE_PROVIDER",
+    "NEXT_PUBLIC_MONAD_CHAIN_ID",
+    "NEXT_PUBLIC_MONAD_RPC_URL",
+    "NEXT_PUBLIC_PRIVY_APP_ID"
+  ],
+  "public": true
+}
