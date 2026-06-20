@@ -5,6 +5,7 @@ import {Test} from "forge-std/Test.sol";
 
 import {AgentTreasury} from "../src/AgentTreasury.sol";
 import {CampaignFactory} from "../src/CampaignFactory.sol";
+import {ConversionRegistry} from "../src/ConversionRegistry.sol";
 import {MockUSDC} from "../src/MockUSDC.sol";
 import {PerformanceEscrow} from "../src/PerformanceEscrow.sol";
 import {PerformanceOracle} from "../src/PerformanceOracle.sol";
@@ -13,16 +14,20 @@ contract TractionContractsTest is Test {
     uint256 internal constant UNIT = 1e6;
     address internal constant REPORTER = address(0xBEEF);
     address internal constant BENEFICIARY = address(0xA11CE);
+    address internal constant CONVERTER = address(0xC0FFEE);
 
     MockUSDC internal token;
     PerformanceOracle internal oracle;
     CampaignFactory internal factory;
+    ConversionRegistry internal registry;
 
     function setUp() public {
         token = new MockUSDC();
         oracle = new PerformanceOracle(address(this));
         factory = new CampaignFactory();
+        registry = new ConversionRegistry();
         oracle.setReporter(REPORTER, true);
+        oracle.setConversionRegistry(registry, true);
         token.mint(address(this), 10_000 * UNIT);
         token.approve(address(factory), type(uint256).max);
     }
@@ -146,5 +151,69 @@ contract TractionContractsTest is Test {
 
         vm.expectRevert(AgentTreasury.ReinvestmentCapExceeded.selector);
         treasury.reinvest(token, BENEFICIARY, 19 * UNIT);
+    }
+
+    function testWalletConversionIsUniqueAndValueIsForwarded() public {
+        PerformanceEscrow escrow = createCampaign();
+        registry.configureCampaign(
+            address(escrow),
+            keccak256("creative-v1"),
+            payable(BENEFICIARY),
+            uint96(0.01 ether),
+            uint64(block.timestamp + 1 days)
+        );
+        vm.deal(CONVERTER, 1 ether);
+        uint256 recipientBefore = BENEFICIARY.balance;
+        vm.prank(CONVERTER);
+        registry.convert{value: 0.01 ether}(address(escrow));
+
+        assertTrue(registry.hasConverted(address(escrow), CONVERTER));
+        assertEq(BENEFICIARY.balance, recipientBefore + 0.01 ether);
+        ConversionRegistry.CampaignConversions memory data = registry.campaignConfig(address(escrow));
+        assertEq(data.count, 1);
+
+        vm.expectRevert(ConversionRegistry.AlreadyConverted.selector);
+        vm.prank(CONVERTER);
+        registry.convert{value: 0.01 ether}(address(escrow));
+    }
+
+    function testConversionRequiresConfiguredEconomicMinimum() public {
+        PerformanceEscrow escrow = createCampaign();
+        registry.configureCampaign(
+            address(escrow),
+            keccak256("creative-v1"),
+            payable(BENEFICIARY),
+            uint96(0.01 ether),
+            uint64(block.timestamp + 1 days)
+        );
+        vm.deal(CONVERTER, 1 ether);
+        vm.expectRevert(ConversionRegistry.InsufficientConversionValue.selector);
+        vm.prank(CONVERTER);
+        registry.convert{value: 0.001 ether}(address(escrow));
+    }
+
+    function testFinalizedRegistryCountFeedsSettlementOracle() public {
+        PerformanceEscrow escrow = createCampaign();
+        registry.configureCampaign(
+            address(escrow), keccak256("creative-v1"), payable(BENEFICIARY), 0, uint64(block.timestamp + 1 days)
+        );
+        vm.prank(CONVERTER);
+        registry.convert(address(escrow));
+        bytes32 evidenceHash = registry.finalize(address(escrow));
+
+        vm.prank(REPORTER);
+        oracle.commitFinalizedConversions(registry, address(escrow));
+        (uint256 score, bytes32 storedEvidence, bool finalized) = oracle.finalPerformance(address(escrow));
+        assertEq(score, 1);
+        assertEq(storedEvidence, evidenceHash);
+        assertTrue(finalized);
+    }
+
+    function testOracleRejectsUnapprovedConversionRegistry() public {
+        PerformanceEscrow escrow = createCampaign();
+        ConversionRegistry unapproved = new ConversionRegistry();
+        vm.expectRevert(PerformanceOracle.UnauthorizedConversionRegistry.selector);
+        vm.prank(REPORTER);
+        oracle.commitFinalizedConversions(unapproved, address(escrow));
     }
 }

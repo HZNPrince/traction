@@ -6,6 +6,7 @@ Foundry package for the Traction MVP performance-payment boundary.
 
 - `MockUSDC`: six-decimal test token. It is not an official Monad asset.
 - `PerformanceOracle`: authorized reporters commit monotonic performance and finalize one evidence hash.
+- `ConversionRegistry`: campaign owners bind an approved content hash, conversion recipient, minimum action value, and expiry; each wallet can convert once, and finalized cumulative counts feed an allowlisted oracle adapter.
 - `CampaignFactory`: deploys and atomically prefunds one escrow per campaign.
 - `PerformanceEscrow`: pays the base fee plus cumulative reached tiers, capped by prefunding; refunds the remainder or the full amount after expiry.
 - `AgentTreasury`: receives earnings and limits each reinvestment to a configured share of its current token balance.
@@ -52,3 +53,5 @@ forge script script/DeployMonadTestnet.s.sol:DeployMonadTestnet \
 ```
 
 Never commit private keys, broadcast artifacts, or inferred deployment addresses.
+
+After deployment, the campaign owner configures its escrow in `ConversionRegistry`. A qualifying visitor calls `convert(escrow)` from their own wallet and supplies at least the campaign minimum value. The registry enforces one conversion per wallet and forwards any value to the configured product recipient. The campaign owner finalizes the registry count; an authorized oracle reporter then calls `commitFinalizedConversions`, after which anyone may settle the escrow. A wallet is not proof of a unique human, so campaigns still need economic minimums and anomaly review.

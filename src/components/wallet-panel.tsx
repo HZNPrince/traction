@@ -216,7 +216,7 @@ function PrivyWalletPanel({ contentHash }: { contentHash: string }) {
         <div className="border-l border-border pl-4"><dt className="text-xs text-muted-foreground">Campaign balance</dt><dd className="mt-1 font-mono text-sm tabular-nums">{tokenBalance} mUSDC</dd></div>
       </dl>
       {!contractsConfigured() ? (
-        <p className="mt-4 border border-border bg-secondary p-3 text-xs leading-5 text-muted-foreground">Wallet integration is ready. Contract funding unlocks after the tested contracts are deployed and their four public addresses are configured.</p>
+        <p className="mt-4 border border-border bg-secondary p-3 text-xs leading-5 text-muted-foreground">Wallet integration is ready. Contract funding unlocks after the tested contracts are deployed and their five public addresses are configured.</p>
       ) : (
         <form onSubmit={fundCampaign} className="mt-4 space-y-4">
           <div className="grid grid-cols-2 gap-3">

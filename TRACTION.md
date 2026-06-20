@@ -482,11 +482,12 @@ The Foundry package in [contracts](./contracts) implements:
 
 - `MockUSDC`, a six-decimal unrestricted mint token for tests only.
 - `PerformanceOracle`, with owner-managed reporters, monotonic scores, evidence hashes, and one-way finalization.
+- `ConversionRegistry`, with campaign-owner configuration, an approved content hash, an optional economic minimum, one conversion per wallet, value forwarding, finalization, and deterministic on-chain evidence hashes.
 - `CampaignFactory`, which deploys one escrow per campaign and atomically prefunds it through `SafeERC20`.
 - `PerformanceEscrow`, with immutable creator, beneficiary, token, oracle, base fee, cumulative performance tiers, maximum payout, expiry, and terms hash.
 - `AgentTreasury`, with owner withdrawals and a per-call reinvestment cap based on current token balance.
 
-The simplified MVP settlement is `baseFee + cumulative reached tier bonuses`, capped structurally by prefunding. Settlement pays the beneficiary once and refunds unused budget to the creator in the same CEI-protected call. The creator can recover the full budget only after expiry while the campaign remains funded. Eleven Foundry tests cover authorization, monotonic/finalized oracle state, double settlement, tier boundaries with 256 fuzz runs, insufficient allowance, expiry/refunds, and treasury reinvestment caps.
+The simplified MVP settlement is `baseFee + cumulative reached tier bonuses`, capped structurally by prefunding. Settlement pays the beneficiary once and refunds unused budget to the creator in the same CEI-protected call. The creator can recover the full budget only after expiry while the campaign remains funded. Fifteen Foundry tests cover authorization, monotonic/finalized oracle state, conversion uniqueness and economic minimums, registry allowlisting, double settlement, tier boundaries with 256 fuzz runs, insufficient allowance, expiry/refunds, and treasury reinvestment caps.
 
 This package is **not deployed**. No address in documentation or environment configuration is a deployment claim.
 
@@ -899,7 +900,7 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 
 ### Current branch, commits, and milestone
 
-- Current branch: `codex/verified-attribution`.
+- Current branch: `codex/conversion-registry`.
 - Baseline scaffold: `4dadc55 chore(traction): scaffold Next.js application`.
 - Brand system: `6ea123b feat(brand): apply Carbon Lime system`.
 - Product DNA slice: `9c4406f feat(product-dna): add bounded website analysis flow`.
@@ -910,6 +911,7 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Monad contracts: `350e70b feat(contracts): add Monad performance escrow`.
 - Embedded wallets: `d1cee6d feat(wallet): add user-signed Monad campaign funding`.
 - X publishing: `f52165e feat(x): add OAuth publishing connector`.
+- Verified attribution: `40bbce9 feat(attribution): persist signed campaign evidence`.
 - Current milestone: durable local content loop, signed attribution, tested contracts, user-signed Monad funding, and X OAuth publishing boundary.
 
 ### Completed work
@@ -932,7 +934,7 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Draft save feedback and an explicitly non-published local/mock boundary.
 - ESLint, TypeScript, 34 application tests, production build, and desktop/mobile browser verification pass.
 - Foundry package with MockUSDC, authorized/finalized performance oracle, atomically funded campaign factory, capped tier escrow, and reinvestment-limited treasury.
-- Eleven passing Solidity unit/fuzz tests, including 256-run tier-boundary fuzzing.
+- Fifteen passing Solidity unit/fuzz tests, including wallet conversion uniqueness, registry-to-oracle evidence, and 256-run tier-boundary fuzzing.
 - Monad Testnet deployment script and README with chain `10143`; no deployment has been claimed.
 - Conditional Privy authentication and embedded EVM wallet creation on Monad Testnet.
 - Explicit two-signature mUSDC allowance and campaign-factory funding flow with balance and explorer states.

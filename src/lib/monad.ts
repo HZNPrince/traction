@@ -60,6 +60,7 @@ export const monadContracts = {
   factory: process.env.NEXT_PUBLIC_CAMPAIGN_FACTORY_ADDRESS,
   token: process.env.NEXT_PUBLIC_MOCK_STABLECOIN_ADDRESS,
   oracle: process.env.NEXT_PUBLIC_PERFORMANCE_ORACLE_ADDRESS,
+  registry: process.env.NEXT_PUBLIC_CONVERSION_REGISTRY_ADDRESS,
   treasury: process.env.NEXT_PUBLIC_AGENT_TREASURY_ADDRESS,
 };
 
