@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createPkceFlow, decryptCookie, encryptCookie, X_OAUTH_SCOPES, xConfigured } from "./x-oauth";
+import { createPkceFlow, decryptCookie, encryptCookie, X_OAUTH_SCOPES, xConfigured, xOAuthScopes } from "./x-oauth";
 
 afterEach(() => {
   delete process.env.X_CLIENT_ID;
@@ -35,5 +35,10 @@ describe("X OAuth security", () => {
 
   it("requests only the user publishing and refresh scopes", () => {
     expect(X_OAUTH_SCOPES).toEqual(["tweet.read", "tweet.write", "users.read", "offline.access"]);
+    expect(xOAuthScopes({})).toEqual(X_OAUTH_SCOPES);
+  });
+
+  it("requests media upload permission only when visual publishing is enabled", () => {
+    expect(xOAuthScopes({ X_MEDIA_UPLOAD_ENABLED: "true" })).toContain("media.write");
   });
 });

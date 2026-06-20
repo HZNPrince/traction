@@ -4,6 +4,12 @@ export const X_FLOW_COOKIE = "traction_x_flow";
 export const X_TOKEN_COOKIE = "traction_x_token";
 export const X_OAUTH_SCOPES = ["tweet.read", "tweet.write", "users.read", "offline.access"] as const;
 
+export function xOAuthScopes(env: Partial<NodeJS.ProcessEnv> = process.env) {
+  return env.X_MEDIA_UPLOAD_ENABLED === "true"
+    ? [...X_OAUTH_SCOPES, "media.write"]
+    : [...X_OAUTH_SCOPES];
+}
+
 export type XTokens = {
   accessToken: string;
   refreshToken?: string;

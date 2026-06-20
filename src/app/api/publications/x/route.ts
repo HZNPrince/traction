@@ -20,6 +20,9 @@ export async function POST(request: Request) {
     const publishingCreative = generationService.beginPublishing(input.creativeId, ownerId);
     const currentTokens = decryptCookie<XTokens>(decodeURIComponent(cookie));
     const tokens = await refreshTokens(currentTokens);
+    if (!tokens.scope.split(" ").includes("media.write")) {
+      throw new Error("Reconnect X with X_MEDIA_UPLOAD_ENABLED=true to publish campaign images.");
+    }
     const trackedUrl = createAttributionUrl({
       creativeId: publishingCreative.id,
       ownerId,

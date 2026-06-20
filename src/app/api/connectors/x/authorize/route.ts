@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { createPkceFlow, encryptCookie, X_FLOW_COOKIE, X_OAUTH_SCOPES, xConfigured } from "@/server/connectors/x-oauth";
+import { createPkceFlow, encryptCookie, X_FLOW_COOKIE, xConfigured, xOAuthScopes } from "@/server/connectors/x-oauth";
 
 export const runtime = "nodejs";
 
@@ -14,7 +14,7 @@ export async function GET() {
     response_type: "code",
     client_id: process.env.X_CLIENT_ID!,
     redirect_uri: process.env.X_REDIRECT_URI!,
-    scope: X_OAUTH_SCOPES.join(" "),
+    scope: xOAuthScopes().join(" "),
     state: flow.state,
     code_challenge: flow.challenge,
     code_challenge_method: "S256",

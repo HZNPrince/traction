@@ -4,9 +4,9 @@
 
 - **Status:** Living source of truth for product, architecture, UX, security boundaries, and delivery scope.
 - **Last updated:** 2026-06-20.
-- **Repository state described:** branch `codex/embedded-wallets`, based on contracts commit `350e70b`.
-- **Current milestone:** user-controlled Privy wallet and explicit Monad approval/funding transaction boundary implemented; deployment credentials and contract addresses remain external requirements.
-- **Related local documentation:** [brand.md](./brand.md), [README.md](./README.md).
+- **Repository state described:** branch `codex/operator-runbook`, based on conversion-registry commit `57f254c` plus the pending setup/runbook unit.
+- **Current milestone:** local Blitz loop, live provider adapters, user-controlled Monad funding, signed attribution, wallet-unique conversion registry, and tested settlement boundary implemented; external credentials and a real testnet deployment remain required.
+- **Related local documentation:** [SETUP.md](./SETUP.md), [brand.md](./brand.md), [contracts/README.md](./contracts/README.md), [README.md](./README.md).
 
 This document distinguishes **current implementation** from **planned architecture**. A statement under a “Planned” heading is not a claim that the code exists.
 
@@ -692,6 +692,7 @@ X_CLIENT_ID
 X_CLIENT_SECRET
 X_REDIRECT_URI
 X_TOKEN_ENCRYPTION_KEY
+X_MEDIA_UPLOAD_ENABLED
 NEYNAR_API_KEY
 FARCASTER_SIGNER_UUID
 BLUESKY_SERVICE_URL
@@ -900,7 +901,7 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 
 ### Current branch, commits, and milestone
 
-- Current branch: `codex/conversion-registry`.
+- Current branch: `codex/operator-runbook`.
 - Baseline scaffold: `4dadc55 chore(traction): scaffold Next.js application`.
 - Brand system: `6ea123b feat(brand): apply Carbon Lime system`.
 - Product DNA slice: `9c4406f feat(product-dna): add bounded website analysis flow`.
@@ -912,6 +913,7 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Embedded wallets: `d1cee6d feat(wallet): add user-signed Monad campaign funding`.
 - X publishing: `f52165e feat(x): add OAuth publishing connector`.
 - Verified attribution: `40bbce9 feat(attribution): persist signed campaign evidence`.
+- Conversion registry: `57f254c feat(contracts): add verified conversion registry`.
 - Current milestone: durable local content loop, signed attribution, tested contracts, user-signed Monad funding, and X OAuth publishing boundary.
 
 ### Completed work
@@ -932,7 +934,7 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Inline composer for X copy, headline, subhead, CTA, layout, and source-image selection with responsive creative preview.
 - Chronological activity view and honest placeholders for impressions, projected earnings, and settled earnings.
 - Draft save feedback and an explicitly non-published local/mock boundary.
-- ESLint, TypeScript, 34 application tests, production build, and desktop/mobile browser verification pass.
+- ESLint, TypeScript, 35 application tests, production build, and desktop/mobile browser verification pass.
 - Foundry package with MockUSDC, authorized/finalized performance oracle, atomically funded campaign factory, capped tier escrow, and reinvestment-limited treasury.
 - Fifteen passing Solidity unit/fuzz tests, including wallet conversion uniqueness, registry-to-oracle evidence, and 256-run tier-boundary fuzzing.
 - Monad Testnet deployment script and README with chain `10143`; no deployment has been claimed.
@@ -940,6 +942,7 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Explicit two-signature mUSDC allowance and campaign-factory funding flow with balance and explorer states.
 - X OAuth 2.0 Authorization Code with PKCE, state validation, encrypted HttpOnly token storage, refresh-token support, and popup completion messaging.
 - X requests `tweet.read`, `tweet.write`, `users.read`, and `offline.access`; the latter is required because Traction refreshes the short-lived user access token. The local callback is `http://127.0.0.1:3000/api/connectors/x/callback` and must exactly match the X developer-app allowlist. Do not substitute `localhost`.
+- Image upload additionally needs X's `media.write` scope. Traction requests it only when `X_MEDIA_UPLOAD_ENABLED=true` and otherwise fails honestly instead of widening consent silently.
 - Real X image upload and post creation through the X API, with remote post ID/URL recorded in creative state and Activity.
 - X publishing remains disabled until credentials exist and refuses deterministic local SVG mock assets instead of representing them as live posts.
 - Atomic local JSON persistence with owner-scoped hydration across development-server restarts; `.data` is gitignored and production must opt in with `TRACTION_STORE_PATH`.
@@ -955,6 +958,8 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 6. Add a minimal Monad testnet conversion page, then extend the oracle/registry model beyond the simplified tier score.
 7. Add real metric snapshots, projected earnings, and settled earnings to Activity.
 8. Deploy only after a reviewed simulation succeeds; then record verified addresses and explorer links.
+
+Exact operator setup and credential ownership are documented in [SETUP.md](./SETUP.md).
 
 ### Known risks and open decisions
 
