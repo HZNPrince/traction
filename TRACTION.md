@@ -4,11 +4,35 @@
 
 - **Status:** Living source of truth for product, architecture, UX, security boundaries, and delivery scope.
 - **Last updated:** 2026-06-20.
-- **Repository state described:** branch `codex/product-dna` at commit `9c4406f`.
-- **Current milestone:** URL-first onboarding through bounded website ingestion, progressive analysis, Product DNA review, and creation-opportunity selection.
+- **Repository state described:** branch `codex/content-variants`, based on documentation commit `be4881c`.
+- **Current milestone:** Blitz Mode scope reset. Preserve the URL/Product DNA foundation, then build typed visual-generation jobs and the approve/reject creative stack before publishing, wallet, and contracts.
 - **Related local documentation:** [brand.md](./brand.md), [README.md](./README.md).
 
 This document distinguishes **current implementation** from **planned architecture**. A statement under a “Planned” heading is not a claim that the code exists.
+
+## Canonical MVP scope — Blitz Mode
+
+This section supersedes any dashboard-first or text-variant-first interpretation elsewhere in project history. The canonical MVP loop is:
+
+> URL → Product DNA → generate visual content stack → approve/reject → edit approved creative and X copy → publish → track performance → settle base fee plus traction bonus on Monad
+
+The default experience is **Blitz Mode**. Traction does the research and generation before asking the user to make a decision. The user reviews one stable, full-size visual campaign at a time:
+
+- **Reject** with an X icon, optionally add a compact reason, record the decision, and advance immediately.
+- **Approve** with a check icon and open the inline creative composer.
+- Keyboard shortcuts may supplement, but never replace, visible controls.
+
+The composer edits X caption/thread text and practical creative layers: headline, subhead, CTA, product image, palette, and layout variant. It shows the rendered creative, then offers Back, Save draft, and Connect X / Publish. No local draft is represented as published.
+
+Profile/Activity is a chronological operational feed, not a dashboard landing page. It records generated, rejected, approved, drafted, published, measuring, and settled events; remote post links; metric snapshots; projected earnings; and settled earnings.
+
+### MVP implementation order
+
+1. Update this canonical handoff and preserve prior work.
+2. Complete the typed Product DNA/generation backend: provenance, confidence, jobs, creatives, provider boundary, Cloudflare Workers AI adapter, deterministic local provider, services, endpoints, and tests.
+3. Build the Blitz Mode decision stack and inline visual composer against those services.
+4. Build Monad contracts as a separate feature with Foundry tests.
+5. Add embedded-wallet and X adapters only after the local content loop works and credentials are available.
 
 ## 1. Product definition
 
@@ -59,13 +83,13 @@ Traction is deliberately not:
 1. **URL-first onboarding.** The first product screen asks only, “What are you launching?” The user pastes a public website URL. There is no marketing landing page in front of the task.
 2. **Progressive extraction.** Traction shows concrete work as it reads site structure, finds products, maps customer value, identifies audiences, audits assets, and builds campaign opportunities.
 3. **Product DNA review.** The user inspects evidence with source-page provenance. Missing information and unsupported claims remain visible rather than being silently inferred.
-4. **Intelligent creation opportunities.** The workspace opens with actions derived from the product: announce the newest product, turn a feature into an X thread, explain pricing, compare products, tell the founder story, promote the current offer, repurpose a blog, or prepare a seven-day launch.
-5. **Content generation and editing.** Traction generates platform-ready variants from selected evidence and a structured campaign brief. The user edits inline and sees an exact platform preview, character limits, media, tracked link, and claim warnings.
-6. **Social authorization and publishing.** OAuth is requested only when the user chooses to publish. The user selects or confirms the account and approves the exact content. Traction records a content hash, authorized account, connector, and remote post ID.
-7. **Performance contract approval.** The user reviews and approves the campaign’s maximum payout, base fee, verified-conversion rate, capped soft-metric component, milestones, deadline, and refund behavior. The escrow is prefunded on Monad testnet.
-8. **Live campaign.** The campaign board separates soft social metrics from verified Monad outcomes. It shows variants, tracked links, conversions, payout accrual, agent decisions, and evidence freshness.
-9. **Optimization.** The agent selects a winner, documents why, creates the next variant, and requests approval when another publication or material budget action is required.
-10. **Settlement and reinvestment.** The contract releases accrued base and performance compensation within the approved cap. A bounded policy may route a user-approved portion of earnings through AgentTreasury into the next experiment. Unused campaign budget is refundable after the deadline.
+4. **Automatic visual content stack.** The agent derives campaign angles and image prompts from Product DNA without asking for a user prompt, then creates three to six ready-to-review visual campaigns.
+5. **Blitz decisions.** The user sees one stable, full-size candidate at a time with image, angle/title, proposed X copy, and icon-only reject/approve controls. Reject advances immediately and may record a compact reason. Approve opens the composer.
+6. **Content editing.** The user edits the approved X caption/thread and feasible creative layers: headline, subhead, CTA, product image, palette, and layout variant. The rendered image preview remains stable while controls change.
+7. **Social authorization and publishing.** OAuth is requested only when the user chooses to publish. The user selects or confirms the account and approves the exact content. Traction records a content hash, authorized account, connector, and remote post ID.
+8. **Performance contract approval.** The user reviews and approves the campaign’s maximum payout, base fee, verified-conversion rate, capped soft-metric component, milestones, deadline, and refund behavior. The escrow is prefunded on Monad testnet.
+9. **Activity and live performance.** A chronological feed separates soft social metrics from verified Monad outcomes and shows post links, agent decisions, projected earnings, and settled earnings.
+10. **Optimization and settlement.** The agent selects a winner, documents why, prepares the next creative, and settles bounded compensation. Unused campaign budget is refundable after expiry.
 
 ## 4. Product DNA
 
@@ -194,6 +218,9 @@ The full brand source is [brand.md](./brand.md) and the applied tokens are in [s
 ### Interface rules
 
 - The first screen is the URL task, not a marketing page.
+- Blitz Mode presents one full-size creative at a time with stable dimensions. Do not shrink the creative into a grid of cards.
+- Approve and reject are clear icon controls with accessible names, at least 44px targets, and optional keyboard shortcuts.
+- Avoid text-heavy nested cards around candidates. The creative, short angle, proposed X copy, and controls are the composition.
 - Prefer one clear vertical reading line, flat borders, and quiet surfaces.
 - Avoid oversized hero cards, nested cards, ornamental gradients, glowing orbs, decorative charts, and copy that explains obvious controls.
 - Analysis communicates discoveries and missing evidence, not generic loading prose.
@@ -211,7 +238,9 @@ The full brand source is [brand.md](./brand.md) and the applied tokens are in [s
 - Next.js App Router, React, TypeScript, Tailwind CSS v4.
 - `POST /api/analyze` performs bounded server-side ingestion.
 - A client workspace manages input, progress, Product DNA rendering, opportunity selection, and campaign-brief preparation.
-- No database, background workflow engine, language-model provider, social connector, wallet integration, or contract package exists yet.
+- `POST /api/generate` validates a typed campaign brief with Zod and returns three deterministic X variants with lineage, hashes, and claim warnings.
+- The pre-reset text-variant editor is preserved as work in progress but does not yet implement the canonical visual Blitz stack.
+- No database, background workflow engine, image-generation provider, social connector, wallet integration, or contract package exists yet.
 
 ### Planned architecture
 
@@ -281,6 +310,30 @@ Current implementation is in [src/lib/ingestion.ts](./src/lib/ingestion.ts).
 
 ## 9. Content generation and editing
 
+### Generation domain model
+
+- `GenerationJob`: owner/workspace, Product DNA revision, status, requested candidate count, provider, model, prompt bundle, source assets, timestamps, error, and usage metadata.
+- `GeneratedCreative`: job, owner, campaign angle, image prompt, provider/model, seed/options, source assets, output media, headline, subhead, CTA, proposed X copy, template/layers, content hash, status, decision reason, and timestamps.
+- Explicit job statuses: `QUEUED`, `RUNNING`, `SUCCEEDED`, `PARTIALLY_SUCCEEDED`, `FAILED`, `CANCELLED`.
+- Explicit creative statuses: `GENERATED`, `APPROVED`, `REJECTED`, `DRAFT`, `PUBLISHING`, `PUBLISHED`, `MEASURING`, `SETTLED`.
+- Transitions are validated in one domain service; arbitrary status mutation is forbidden.
+
+### Image generation providers
+
+```ts
+interface ImageGenerationProvider {
+  readonly id: string;
+  readonly mode: "live" | "local";
+  generate(input: ImageGenerationInput): Promise<ImageGenerationOutput>;
+}
+```
+
+The hackathon live adapter uses Cloudflare Workers AI model `@cf/black-forest-labs/flux-1-schnell`. Credentials come only from environment variables. Store the full derived prompt, model, provider, seed/options, source asset references, timestamps, ownership metadata, and returned media metadata. Keep the interface swappable.
+
+The deterministic local provider must run without credentials and must be clearly labeled **LOCAL MOCK** in the UI. It may generate SVG/HTML-rendered campaign creatives from Product DNA and known templates. It must never imply that Cloudflare, X publishing, or Monad settlement succeeded.
+
+Use FLUX.1-schnell for the hackathon path. Do not silently substitute FLUX.1-dev; its licensing is unsuitable for the intended commercial path.
+
 ### Planned structures
 
 ```ts
@@ -325,7 +378,7 @@ type ContentVariant = {
 
 ### Current implementation
 
-The creation rail in [src/components/traction-workspace.tsx](./src/components/traction-workspace.tsx) selects an evidence-backed opportunity and prepares an editable campaign brief. Model generation, variant persistence, exact previews, and publishing are not implemented.
+The creation rail in [src/components/traction-workspace.tsx](./src/components/traction-workspace.tsx) selects an evidence-backed opportunity and submits an editable brief to [src/app/api/generate/route.ts](./src/app/api/generate/route.ts). [src/lib/content-variants.ts](./src/lib/content-variants.ts) currently creates three deterministic, source-bound X variants; [src/lib/social-validation.ts](./src/lib/social-validation.ts) applies weighted-length and claim checks. The editor supports variant selection, inline editing, X preview, lineage visibility, and a local “ready for approval” state. Model-backed generation, persistence, server-side edited-content rehashing, approval storage, and publishing are not implemented.
 
 ## 10. Social connectors
 
@@ -357,6 +410,16 @@ Credential values must be encrypted and referenced by opaque IDs. The agent neve
 | TikTok | Valuable for video distribution. | Content Posting API approval/audit, media pipeline, longer review risk. | Deferred. |
 
 MVP implements one real connector. Do not build several partial connectors. Decide by credential availability before connector development starts: X first, otherwise Farcaster/Neynar, otherwise Bluesky.
+
+## Embedded wallet boundary
+
+Use Privy as the first live embedded-wallet adapter behind an `EmbeddedWalletProvider` interface. Provide a local/dev adapter so Product DNA, generation, decisions, editing, and drafts work before Privy credentials exist.
+
+- Create or attach one user-controlled embedded EVM wallet during onboarding.
+- Monad Testnet is a supported/default chain after its chain ID, RPC, explorer, and currency values are verified against official Monad documentation.
+- The user funds the embedded wallet and explicitly deposits campaign funds into escrow.
+- The backend never possesses an unrestricted user signing key. User/Privy authorization signs user transactions.
+- UI reports balances, pending/confirmed/failed deposits, transaction hashes, and explorer links honestly.
 
 ## 11. Traction measurement and attribution
 
@@ -524,6 +587,16 @@ EIP-7702 is optional and not required for the first slice or hackathon MVP. Cons
 Current endpoint:
 
 - `POST /api/analyze` — synchronous bounded analysis; temporary MVP interface.
+- `POST /api/generate` — Zod-validated deterministic X-variant generation; temporary pre-model interface.
+
+Required Blitz backend endpoints:
+
+- `POST /api/generation/jobs` — derive visual angles/prompts from Product DNA and create a generation job.
+- `GET /api/generation/jobs/:id` — job status, provider mode, progress, outputs, and errors.
+- `POST /api/creatives/:id/approve` — validate transition and record ownership/decision metadata.
+- `POST /api/creatives/:id/reject` — record optional compact reason and advance decision state.
+- `PATCH /api/creatives/:id/draft` — save X copy and editable visual layers as a draft.
+- `GET /api/activity` — chronological generation/decision/publish/measure/settle activity.
 
 Planned endpoints:
 
@@ -581,6 +654,9 @@ OBJECT_STORAGE_SECRET_ACCESS_KEY
 MODEL_PROVIDER_API_KEY
 MODEL_NAME
 MODEL_MAX_DAILY_SPEND
+CF_ACCOUNT_ID
+CLOUDFLARE_AI_API_TOKEN
+CLOUDFLARE_AI_MODEL
 WORKFLOW_API_KEY
 WORKFLOW_SIGNING_SECRET
 X_CLIENT_ID
@@ -605,6 +681,9 @@ NEXT_PUBLIC_MONAD_RPC_URL
 NEXT_PUBLIC_MONAD_CHAIN_ID
 NEXT_PUBLIC_CAMPAIGN_FACTORY_ADDRESS
 NEXT_PUBLIC_CONVERSION_REGISTRY_ADDRESS
+NEXT_PUBLIC_PRIVY_APP_ID
+PRIVY_APP_SECRET
+NEXT_PUBLIC_MONAD_EXPLORER_URL
 ```
 
 Private keys belong in a secrets manager and narrowly scoped runtime, not a general web process. Browser-visible variables must contain only public configuration.
@@ -615,8 +694,9 @@ Private keys belong in a secrets manager and narrowly scoped runtime, not a gene
 
 - Actual project URL ingestion and editable Product DNA.
 - Three useful campaign angles derived from evidence.
-- Structured generation of at least three platform-ready variants.
-- Inline edit and exact preview for one real connector.
+- Three to six ready-to-review visual campaign candidates derived without a user prompt.
+- One-at-a-time Blitz approve/reject loop with decision recording.
+- Inline X copy and visual-layer editing with stable creative preview.
 - OAuth only at publish time and one real published post.
 - Monad testnet campaign creation with mock stablecoin escrow.
 - Tracked variant link and one unique-wallet verified conversion.
@@ -745,6 +825,7 @@ Before demo day, implement and rehearse fallbacks; these are not currently in th
 ├── next.config.ts                    # Next/Turbopack configuration
 ├── src/app/
 │   ├── api/analyze/route.ts          # Current synchronous website-analysis API
+│   ├── api/generate/route.ts         # Validated deterministic variant generation
 │   ├── globals.css                   # Applied semantic brand tokens
 │   ├── globals.css.bak               # Pre-brand scaffold theme backup
 │   ├── layout.tsx                    # Metadata and Geist font setup
@@ -753,7 +834,9 @@ Before demo day, implement and rehearse fallbacks; these are not currently in th
 │   └── traction-workspace.tsx        # URL, progress, DNA, opportunities UI
 └── src/lib/
     ├── ingestion.ts                  # Bounded SSRF-aware extractor
-    └── product-dna.ts                # Current Product DNA types
+    ├── product-dna.ts                # Current Product DNA types
+    ├── content-variants.ts            # Brief/variant schemas and deterministic generator
+    └── social-validation.ts           # X weighted length and edited-claim checks
 ```
 
 ### Setup commands
@@ -769,11 +852,13 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 
 ### Current branch, commits, and milestone
 
-- Current branch when this document was created: `codex/product-dna`.
+- Current branch: `codex/content-variants`.
 - Baseline scaffold: `4dadc55 chore(traction): scaffold Next.js application`.
 - Brand system: `6ea123b feat(brand): apply Carbon Lime system`.
 - Product DNA slice: `9c4406f feat(product-dna): add bounded website analysis flow`.
-- Current milestone: first functional URL → progressive analysis → Product DNA → creation-opportunity vertical slice.
+- Canonical documentation: `be4881c docs: add canonical Traction project overview`.
+- Content variants: implemented on `codex/content-variants`; see the branch tip for the current commit.
+- Current milestone: URL → progressive analysis → Product DNA → opportunity → three editable X variants → deterministic checks → exact preview.
 
 ### Completed work
 
@@ -784,23 +869,30 @@ The local application runs at `http://127.0.0.1:3000` or the URL printed by Next
 - Deterministic extraction of core commercial Product DNA fields.
 - Progressive analysis screen with discovery counts, error recovery, and source-aware evidence.
 - Product DNA review and editable, evidence-backed opportunity preparation.
+- Zod schemas for campaign-generation input and three X content variants.
+- Deterministic, evidence-bound outcome/problem/audience variant templates with SHA-256 source hashes.
+- Inline variant editing, X weighted character checks, claim warnings, exact preview, lineage, and local approval-readiness state.
 - ESLint, TypeScript production build, public-site extraction, localhost rejection, and desktop/mobile browser verification.
+- The content-variant production build passes. A post-cache-clear live browser rerun remains pending because the environment rejected the server-start approval after its usage limit was reached.
 
 ### Immediate next steps
 
-1. Add persistence-ready Zod schemas for Product DNA, campaign briefs, content variants, and agent state.
-2. Implement the `GENERATING` slice: structured campaign brief → three editable variants → exact X-style preview → deterministic claim/length checks.
+1. Move Product DNA, campaign brief, content variants, and the agent state into persistence-ready records and revisions.
+2. Recompute edited-content hashes server-side and add a stored approval boundary for the exact payload.
 3. Decide the MVP social connector based on credentials and implement OAuth only at the publish boundary.
 4. Introduce durable campaign/approval/publication entities and idempotency before real publishing.
 5. Scaffold Foundry contracts and tests for CampaignFactory, PerformanceEscrow, ConversionRegistry, AgentTreasury, and mock stablecoin.
 6. Add tracked links and a minimal Monad testnet conversion page.
-7. Replace the scaffold README with concise project setup that points to this file.
+7. Replace the deterministic generator with a provider-neutral structured model gateway while retaining it as a test/fallback path.
+8. Replace the scaffold README with concise project setup that points to this file.
 
 ### Known risks and open decisions
 
 - DNS rebinding is not fully closed until outbound connections are IP-pinned or routed through a controlled egress layer.
 - Heuristic extraction is noisy on navigation-heavy pages; evidence spans, confidence, user corrections, and model-assisted synthesis are needed.
 - Product DNA and agent state are not persisted.
+- Edited variant hashes and approval readiness are currently client-local and must not be treated as publish authorization.
+- The preserved text-variant slice predates Blitz Mode and must be adapted rather than treated as the final candidate-review UX.
 - Model provider and durable workflow engine are undecided.
 - MVP connector depends on timely credentials; decide X versus Farcaster/Neynar versus Bluesky early.
 - Web2 metric access and semantics vary by platform and may change.
